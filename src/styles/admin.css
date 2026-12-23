@@ -218,3 +218,7 @@
   .adm-login-card{padding:2rem 1.3rem}
 }
 .adm-lines li > span:first-child{flex:1;min-width:0}
+.adm-security-note{margin:0 0 .8rem}
+.adm-settings fieldset .adm-danger-btn{margin-bottom:1rem;color:#A2302F;border-color:rgba(162,48,47,.4)}
+.adm-settings fieldset .adm-danger-btn:hover{border-color:#A2302F;background:rgba(162,48,47,.06)}
+@media (max-width:560px){.adm-settings fieldset .adm-danger-btn{width:100%;justify-content:center}}

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
+import { inlineScriptHashes, looksLikeImage, sameOriginWrites, securityHeaders } from './security.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
 const SECTIONS = ['cookies', 'boxes', 'cakes'];
@@ -18,23 +19,28 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
  * a throwaway data directory.
  */
 export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8,
-  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000] }) {
+  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000], trustProxy = 1 }) {
   const db = openDb(dataDir);
   const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
-  const auth = createAuth({ password: adminPassword, secret: sessionSecret, secureCookies });
+  const auth = createAuth({
+    password: adminPassword, secret: sessionSecret, secureCookies,
+    getEpoch: () => db.prepare("SELECT value FROM settings WHERE key = 'session_epoch'").get()?.value ?? '0',
+    bumpEpoch: () => db.prepare(`INSERT INTO settings (key, value) VALUES ('session_epoch', '1')
+      ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`).run(),
+  });
 
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
-  app.use((req, res, next) => {
-    res.set({
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'strict-origin-when-cross-origin',
-      'X-Frame-Options': 'DENY',
-    });
-    next();
-  });
+  // How many proxies (e.g. the host's load balancer) sit in front of the app; this
+  // decides which IP address the rate limits see. 0 = none (the app faces the internet).
+  app.set('trust proxy', trustProxy);
+  app.use(securityHeaders({
+    production: secureCookies,
+    scriptHashes: inlineScriptHashes(distDir && path.join(distDir, 'index.html')),
+  }));
+  app.use('/api', sameOriginWrites);
+  app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 300, message: 'Too many requests. Please slow down.' }));
   app.use(express.json({ limit: '64kb' }));
 
   /* ---------------- helpers ---------------- */
@@ -156,6 +162,7 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     res.json({ ok: true });
   });
   app.post('/api/admin/logout', (req, res) => { auth.clear(res); res.json({ ok: true }); });
+  app.post('/api/admin/logout-all', auth.requireAdmin, (req, res) => { auth.signOutEverywhere(res); res.json({ ok: true }); });
   app.get('/api/admin/session', (req, res) => res.json({ authed: auth.isAuthed(req) }));
 
   const admin = express.Router();
@@ -277,7 +284,12 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     upload.single('image')(req, res, (err) => {
       if (err) return res.status(413).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is over 8 MB.' : 'Upload failed.' });
       if (!req.file) return res.status(415).json({ error: 'Choose a JPG, PNG or WebP photo.' });
-      res.status(201).json({ url: `/uploads/${req.file.filename}` });
+      // The browser-reported type can be faked; check the file itself.
+      looksLikeImage(req.file.path, req.file.mimetype).then((ok) => {
+        if (ok) return res.status(201).json({ url: `/uploads/${req.file.filename}` });
+        fs.promises.unlink(req.file.path).catch(() => {});
+        res.status(415).json({ error: "That file isn't a real JPG, PNG or WebP photo." });
+      }, (e) => { fs.promises.unlink(req.file.path).catch(() => {}); res.status(500).json({ error: 'Upload failed.' }); console.error(e); });
     });
   });
 
@@ -327,7 +339,11 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
   /* ---------------- static files ---------------- */
-  app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
+  app.use('/uploads', express.static(uploadsDir, {
+    maxAge: '30d', immutable: true,
+    // Opened directly, an upload is only ever shown as an image, never run as a page.
+    setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"),
+  }));
   if (distDir && fs.existsSync(distDir)) {
     app.use(express.static(distDir, { index: false, maxAge: '1h' }));
     const indexHtml = path.join(distDir, 'index.html');

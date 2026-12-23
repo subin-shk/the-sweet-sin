@@ -313,3 +313,86 @@ test('shops on the old "Rs." default move to NPR once, then keep what admin sets
   d.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/* ---------------- security ---------------- */
+
+test('responses carry security headers', async () => {
+  const r = await fetch(base + '/api/menu');
+  const csp = r.headers.get('content-security-policy');
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(r.headers.get('x-robots-tag'), /noindex/);
+  assert.equal(r.headers.get('x-powered-by'), null);
+});
+
+test('other websites cannot post to the API', async () => {
+  const evil = await fetch(base + '/api/orders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify(order()),
+  });
+  assert.equal(evil.status, 403);
+  const own = await fetch(base + '/api/orders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(order()),
+  });
+  assert.equal(own.status, 201);
+  const login = await fetch(base + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ password: 'secret-pass' }),
+  });
+  assert.equal(login.status, 403);
+});
+
+test('a file pretending to be a photo is rejected and removed', async () => {
+  const before = fs.readdirSync(path.join(dataDir, 'uploads')).length;
+  const form = new FormData();
+  form.append('image', new Blob(['<html><script>alert(1)</script></html>'], { type: 'image/png' }), 'evil.png');
+  const r = await req('/api/admin/upload', { method: 'POST', auth: true, form });
+  assert.equal(r.status, 415);
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(fs.readdirSync(path.join(dataDir, 'uploads')).length, before);
+});
+
+test('a malformed session cookie is just "signed out", not an error', async () => {
+  const r = await fetch(base + '/api/admin/orders', { headers: { Cookie: 'tss_admin=%E0%A4%A' } });
+  assert.equal(r.status, 401);
+});
+
+test('"sign out on all devices" ends every session', async () => {
+  const second = await req('/api/admin/login', { method: 'POST', body: { password: 'secret-pass' } });
+  const otherDevice = second.res.headers.get('set-cookie').split(';')[0];
+  assert.equal((await req('/api/admin/logout-all', { method: 'POST', auth: true })).status, 200);
+  for (const c of [cookie, otherDevice]) {
+    const r = await fetch(base + '/api/admin/orders', { headers: { Cookie: c } });
+    assert.equal(r.status, 401);
+  }
+  const again = await req('/api/admin/login', { method: 'POST', body: { password: 'secret-pass' } });
+  cookie = again.res.headers.get('set-cookie').split(';')[0];
+  assert.equal((await req('/api/admin/orders', { auth: true })).status, 200);
+});
+
+test('changing the admin password signs everyone out; https uses a __Host- cookie', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-pw-'));
+  const start = async (password) => {
+    const made = createApp({ dataDir: dir, adminPassword: password, sessionSecret: 'y'.repeat(32), secureCookies: true });
+    const s = made.app.listen(0);
+    await new Promise((r) => s.once('listening', r));
+    return { ...made, s, url: `http://127.0.0.1:${s.address().port}` };
+  };
+  const a = await start('first-password-123');
+  const login = await fetch(a.url + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'first-password-123' }) });
+  const setCookie = login.headers.get('set-cookie');
+  assert.match(setCookie, /^__Host-tss_admin=/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Strict/);
+  assert.match((await fetch(a.url + '/api/menu')).headers.get('strict-transport-security'), /max-age=/);
+  const c = setCookie.split(';')[0];
+  assert.equal((await fetch(a.url + '/api/admin/orders', { headers: { Cookie: c } })).status, 200);
+  a.s.close(); a.db.close();
+
+  const b = await start('second-password-456');
+  assert.equal((await fetch(b.url + '/api/admin/orders', { headers: { Cookie: c } })).status, 401);
+  b.s.close(); b.db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});

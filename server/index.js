@@ -20,6 +20,11 @@ if (!adminPassword || !sessionSecret) {
   console.warn('[dev] ADMIN_PASSWORD not set — using "sweetsin". Set it in .env before going live.');
 }
 
+if (isProd && (adminPassword.length < 12 || sessionSecret.length < 32)) {
+  console.error('ADMIN_PASSWORD must be at least 12 characters and SESSION_SECRET at least 32 in production.');
+  process.exit(1);
+}
+
 const { app } = createApp({
   dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
   distDir: path.join(root, 'dist'),
@@ -28,6 +33,7 @@ const { app } = createApp({
   secureCookies: isProd,
   mailer: createMailer(),
   siteUrl: process.env.SITE_URL || '',
+  trustProxy: process.env.TRUST_PROXY === undefined ? 1 : Number(process.env.TRUST_PROXY),
 });
 
 const port = Number(process.env.PORT) || 3001;

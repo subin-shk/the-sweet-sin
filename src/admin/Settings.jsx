@@ -35,6 +35,12 @@ export default function Settings({ call }) {
     finally { setTesting(false); }
   }
 
+  async function signOutEverywhere() {
+    if (!confirm('Sign out of admin on every phone and computer, including this one?')) return;
+    try { await call('/api/admin/logout-all', { method: 'POST' }); location.reload(); }
+    catch (x) { setMsg(x.message); }
+  }
+
   return (
     <section>
       <div className="adm-head"><h1>Settings</h1></div>
@@ -93,6 +99,12 @@ export default function Settings({ call }) {
             <span className="field-hint">Digits with the country code, no spaces.</span></label>
           <label className="field"><span>Email</span>
             <input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Security</legend>
+          <p className="field-hint adm-security-note">Lost a phone, or signed in on someone else's computer? This signs admin out everywhere.
+            Changing the admin password on the server does the same.</p>
+          <button type="button" className="btn btn-ghost adm-sm adm-danger-btn" onClick={signOutEverywhere}>Sign out on all devices</button>
         </fieldset>
         <div className="adm-save">
           <button className="btn btn-primary adm-sm" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>

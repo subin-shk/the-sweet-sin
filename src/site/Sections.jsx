@@ -247,6 +247,16 @@ export function Contact({ settings }) {
 }
 
 /* ---------------- Footer ---------------- */
+// The header is sticky, so "#top" is always "in view" and the browser won't scroll to it.
+// Scroll the window instead, then move focus to the page start for keyboard users.
+function backToTop(e) {
+  e.preventDefault();
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+  history.replaceState(null, '', location.pathname + location.search);
+  document.querySelector('.wordmark')?.focus({ preventScroll: true });
+}
+
 export function Footer() {
   return (
     <footer className="site-footer">
@@ -260,7 +270,7 @@ export function Footer() {
           <li><a href="#story">Our Story</a></li>
           <li><a href="#order">How to order</a></li>
           <li><a href="#contact">Contact</a></li>
-          <li><a href="#top">Back to top ↑</a></li>
+          <li><a href="#top" onClick={backToTop}>Back to top ↑</a></li>
         </ul>
         <div className="footer-meta">
           <span>© {new Date().getFullYear()} The Sweet Sin</span>
