@@ -147,7 +147,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
     if (!file) return;
     setUploading(true); setMsg('');
     try {
-      const form = new FormData(); form.append('image', file);
+      const form = new FormData(); form.append('image', await shrinkPhoto(file));
       const { url } = await call('/api/admin/upload', { method: 'POST', form });
       setF((x) => ({ ...x, image: url, image_alt: x.image_alt || x.name }));
     } catch (e) { setMsg(e.message); }
@@ -189,7 +189,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
               {uploading ? 'Uploading…' : f.image ? 'Replace photo' : 'Upload photo'}
             </button>
             {f.image && <button type="button" className="adm-link" onClick={() => setF((x) => ({ ...x, image: '' }))}>Remove photo</button>}
-            <p className="field-hint">JPG, PNG or WebP, up to 8 MB. Portrait (4:5) photos fit the cards best.</p>
+            <p className="field-hint">JPG, PNG or WebP. Big phone photos are made smaller automatically. Portrait (4:5) photos fit the cards best.</p>
             {errors.image && <p className="field-error">{errors.image}</p>}
           </div>
 
@@ -258,4 +258,30 @@ function Field({ label, error, hint, children }) {
       {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
     </label>
   );
+}
+
+/**
+ * Phone photos are often 4000px and several MB. Cards never show them wider than
+ * ~800px (1600px on sharp screens), so scale down and re-encode before uploading:
+ * faster uploads, a faster shop, and a small database. Falls back to the original
+ * file if the browser can't decode it or the result isn't actually smaller.
+ */
+async function shrinkPhoto(file, maxSide = 1600) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const encode = (type) => new Promise((res) => canvas.toBlob(res, type, 0.82));
+    let blob = await encode('image/webp');
+    if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg');
+    if (!blob || blob.size >= file.size) return file;
+    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
+  } catch {
+    return file;
+  }
 }
