@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Prarthana Patisserie — Soft-baked cookies, ordered online</title>
-<meta name="description" content="Prarthana Patisserie is an online bakery for thick, soft-baked cookies with golden edges and tender centres.">
+<title>The Sweet Sin — Soft-baked cookies and desserts, ordered online</title>
+<meta name="description" content="The Sweet Sin is an online bakery for thick, soft-baked cookies, tiramisu, brownies and bento cheesecakes.">
 <meta name="theme-color" content="#FAF5EC">
 
 <!-- Fonts: Cormorant Garamond (display serif) + DM Sans (body) -->
@@ -156,7 +156,7 @@ em{font-style:italic}
 .site-header.scrolled{border-color:var(--line)}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;min-height:78px}
 .wordmark{display:inline-flex;flex-direction:column;text-decoration:none;line-height:1;color:var(--cocoa)}
-.wordmark b{font-family:var(--serif);font-weight:500;font-size:1.5rem;letter-spacing:.32em;margin-right:-.32em}
+.wordmark b{font-family:var(--serif);font-weight:500;font-size:1.5rem;letter-spacing:.32em;margin-right:-.32em;white-space:nowrap}
 .wordmark span{font-size:.6rem;font-weight:600;letter-spacing:.62em;color:var(--burgundy);margin-top:.35rem;padding-left:.1em}
 .nav-links{display:flex;align-items:center;gap:2.2rem;list-style:none;margin:0;padding:0}
 .nav-links a{text-decoration:none;font-size:.92rem;color:var(--cocoa-2);position:relative;padding:.4rem 0}
@@ -365,7 +365,7 @@ section[id]{scroll-margin-top:70px}
 
 .site-footer{background:var(--cream-2);padding:4.5rem 0 2.2rem;border-top:1px solid var(--line)}
 .footer-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:2rem}
-.footer-word{font-family:var(--serif);font-size:clamp(2.4rem,7vw,5.6rem);font-weight:400;letter-spacing:.14em;line-height:1;color:var(--cocoa)}
+.footer-word{font-family:var(--serif);font-size:clamp(1.5rem,7vw,5.6rem);font-weight:400;letter-spacing:.14em;line-height:1;color:var(--cocoa);white-space:nowrap}
 .footer-word small{display:block;font-family:var(--sans);font-size:.72rem;font-weight:600;letter-spacing:.55em;color:var(--burgundy);margin-top:.8rem}
 .footer-tag{font-family:var(--serif);font-style:italic;font-size:1.35rem;color:var(--cocoa-2)}
 .footer-links{display:flex;flex-wrap:wrap;gap:1.6rem;list-style:none;margin:2.6rem 0 0;padding:1.6rem 0 0;border-top:1px solid var(--line)}
@@ -467,7 +467,7 @@ section[id]{scroll-margin-top:70px}
 @media (max-width:560px){
   .nav{min-height:68px}
   .nav-links{inset:68px 0 auto 0}
-  .wordmark b{font-size:1.22rem;letter-spacing:.26em}
+  .wordmark b{font-size:1.1rem;letter-spacing:.18em;margin-right:-.18em}
   .wordmark span{font-size:.52rem;letter-spacing:.52em}
   .hero h1 .line{white-space:normal}
   .hero-note{margin-top:2.2rem}
@@ -497,8 +497,8 @@ section[id]{scroll-margin-top:70px}
      ===================================================== -->
 <header class="site-header" id="top">
   <nav class="nav wrap" aria-label="Primary">
-    <a class="wordmark" href="#home" aria-label="Prarthana Patisserie, home">
-      <b>PRARTHANA</b><span>PATISSERIE</span>
+    <a class="wordmark" href="#home" aria-label="The Sweet Sin, home">
+      <b>THE SWEET SIN</b><span>PATISSERIE</span>
     </a>
 
     <ul class="nav-links" id="nav-links">
@@ -823,7 +823,7 @@ section[id]{scroll-margin-top:70px}
       <span class="eyebrow">Our story</span>
       <h2 id="story-title">A small bakery with a <em>soft spot.</em></h2>
       <!-- Replace these paragraphs with Prarthana's own words. -->
-      <p>Prarthana Patisserie is an online bakery devoted to one thing: the soft cookie. Every flavour starts with texture — a tender middle, a golden edge, and chocolate that melts rather than snaps.</p>
+      <p>The Sweet Sin is an online bakery devoted to one thing: the soft cookie. Every flavour starts with texture — a tender middle, a golden edge, and chocolate that melts rather than snaps.</p>
       <p>We believe a good cookie can turn an ordinary afternoon into a little occasion. Here you'll find the flavours we love most, ready to share with the people you love.</p>
       <p class="story-sign">— Prarthana</p>
     </div>
@@ -906,7 +906,7 @@ section[id]{scroll-margin-top:70px}
 <footer class="site-footer">
   <div class="wrap">
     <div class="footer-top">
-      <p class="footer-word">PRARTHANA<small>PATISSERIE</small></p>
+      <p class="footer-word">THE SWEET SIN<small>PATISSERIE</small></p>
       <p class="footer-tag">Little moments, beautifully baked.</p>
     </div>
     <ul class="footer-links">
@@ -917,7 +917,7 @@ section[id]{scroll-margin-top:70px}
       <li><a href="#top">Back to top ↑</a></li>
     </ul>
     <div class="footer-meta">
-      <span>© <span id="year">2026</span> Prarthana Patisserie</span>
+      <span>© <span id="year">2026</span> The Sweet Sin</span>
       <span>Sample photography from Unsplash</span>
     </div>
   </div>
@@ -952,7 +952,7 @@ section[id]{scroll-margin-top:70px}
    Empty values show a tasteful "coming soon" instead of a link.
    ========================================================= */
 const SITE_CONFIG = {
-  instagram: "",   // handle without @, e.g. "prarthanapatisserie"
+  instagram: "",   // handle without @, e.g. "thesweetsin"
   whatsapp:  "",   // digits with country code, e.g. "9779800000000"
   email:     "",   // e.g. "hello@yourdomain.com"
   currency:  ""    // e.g. "Rs." — used when a product has a data-price
@@ -1099,7 +1099,7 @@ const SITE_CONFIG = {
 
   function orderText(){
     const lines = Object.entries(box).map(([id,q]) => `• ${products.find(p=>p.id===id).name} × ${q}`);
-    return `Hello Prarthana Patisserie! I'd like to request:\n${lines.join('\n')}\n\nName:\nPreferred date:\n`;
+    return `Hello The Sweet Sin! I'd like to request:\n${lines.join('\n')}\n\nName:\nPreferred date:\n`;
   }
 
   function render(){
