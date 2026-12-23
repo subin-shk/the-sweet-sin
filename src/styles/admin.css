@@ -222,3 +222,53 @@
 .adm-settings fieldset .adm-danger-btn{margin-bottom:1rem;color:#A2302F;border-color:rgba(162,48,47,.4)}
 .adm-settings fieldset .adm-danger-btn:hover{border-color:#A2302F;background:rgba(162,48,47,.06)}
 @media (max-width:560px){.adm-settings fieldset .adm-danger-btn{width:100%;justify-content:center}}
+.adm-settings .optional{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:.3rem}
+
+/* ---- Settings: plain-language layout ---- */
+.adm-settings{padding-bottom:5rem}
+.adm-fieldset-note{margin:0 0 .9rem}
+.adm-brand-preview{position:relative;padding:1.6rem 1.2rem 1.2rem;margin:.2rem 0 1.2rem;border:1px solid var(--line);border-radius:12px;background:var(--cream);overflow:hidden;font-family:var(--sans)}
+.adm-preview-label{position:absolute;top:.55rem;right:.75rem;font-size:.68rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.adm-brand-preview .wordmark{display:inline-flex;max-width:100%}
+.adm-preview-h{font-family:var(--serif);font-size:clamp(1.6rem,4vw,2.2rem);line-height:1.1;margin:1.2rem 0 .3rem;color:var(--cocoa)}
+.adm-preview-h em{color:var(--burgundy)}
+.adm-preview-p{margin:0;color:var(--cocoa-2);font-size:.95rem}
+.adm-fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem;margin-top:.45rem}
+.adm-font{position:relative;display:flex;flex-direction:column;gap:.2rem;padding:.8rem .9rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--paper);cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.adm-font:hover{border-color:var(--rose)}
+.adm-font.on{border-color:var(--burgundy);box-shadow:0 0 0 1px var(--burgundy);background:var(--blush-soft)}
+.adm-font input{position:absolute;opacity:0;pointer-events:none}
+.adm-font:has(input:focus-visible){outline:2px solid var(--burgundy);outline-offset:2px}
+.adm-font-h{font-size:1.35rem;line-height:1.15;color:var(--cocoa);letter-spacing:0;text-transform:none}
+.adm-font-p{font-size:.8rem;color:var(--cocoa-2);letter-spacing:0;text-transform:none;font-weight:500}
+.adm-font.on::after{content:"✓";position:absolute;top:.45rem;right:.6rem;font-size:.8rem;color:var(--burgundy);font-weight:700}
+.adm-switch-row{display:flex;align-items:center;gap:.9rem;padding:.8rem .9rem;margin:.2rem 0 1.1rem;border-radius:10px;background:var(--cream);cursor:pointer}
+.adm-switch-row b{display:block;font-weight:600}
+.adm-switch-row small{display:block;color:var(--muted);font-size:.85rem;margin-top:.1rem}
+.adm-toggle{appearance:none;flex:none;width:46px;height:28px;border-radius:14px;background:var(--line-strong);position:relative;cursor:pointer;transition:background .25s;margin:0}
+.adm-toggle::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--ease)}
+.adm-toggle:checked{background:#4E7A55}
+.adm-toggle:checked::after{transform:translateX(18px)}
+.adm-toggle:focus-visible{outline:2px solid var(--burgundy);outline-offset:3px}
+.adm-suffix,.adm-prefix{display:flex;align-items:center;gap:.5rem}
+.adm-suffix input{max-width:90px}
+.adm-suffix i,.adm-prefix i{font-style:normal;color:var(--muted)}
+.adm-prefix input{flex:1;min-width:0}
+.adm-narrow{max-width:260px}
+.adm-msg.adm-ok{color:#3A5E40}
+.adm-msg.adm-bad{color:#A2302F}
+.adm-test{flex-direction:column;align-items:flex-start}
+.adm-test .adm-msg{max-width:52ch;line-height:1.5}
+/* Save bar stays on screen so changes are never lost */
+.adm-save{position:sticky;bottom:0;z-index:5;justify-content:space-between;padding:.8rem 1rem;margin:0 -1rem;background:rgba(250,245,236,.94);backdrop-filter:blur(6px);border-top:1px solid var(--line)}
+.adm-save .adm-msg{margin:0}
+.adm-save.dirty .adm-msg{color:var(--cocoa);font-weight:600}
+.adm-save .btn:disabled{opacity:.5}
+@media (max-width:560px){
+  .adm-fonts{grid-template-columns:1fr 1fr}
+  .adm-font-h{font-size:1.15rem}
+  .adm-save{flex-direction:row;align-items:center;margin:0 -.9rem;padding:.7rem .9rem}
+  .adm-save .adm-msg{font-size:.8rem}
+  .adm-test{align-items:stretch}
+}
+.field .adm-font{padding:.8rem .9rem;text-transform:none;letter-spacing:0;font-weight:400}

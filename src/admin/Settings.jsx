@@ -1,38 +1,47 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Wordmark from '../Wordmark.jsx';
+import { FONT_STYLES, bodyFont, fontStyle, headingFont, loadFonts } from '../brand.js';
 
-export default function Settings({ call }) {
+const SAVED_KEYS = ['shop_name', 'shop_tagline', 'shop_font', 'ordering_open', 'closed_message', 'delivery_note', 'currency',
+  'min_notice_days', 'notify_email', 'instagram', 'whatsapp', 'email'];
+
+export default function Settings({ call, onBrand }) {
   const [f, setF] = useState(null);
+  const [saved, setSaved] = useState(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [testMsg, setTestMsg] = useState('');
-  const [testResults, setTestResults] = useState([]);
+  const [test, setTest] = useState(null); // { ok, text }
   const [testing, setTesting] = useState(false);
-  const [savedAlert, setSavedAlert] = useState('');
 
-  useEffect(() => { call('/api/admin/settings').then((s) => { setF(s); setSavedAlert(s.notify_email); }).catch((e) => setMsg(e.message)); }, []);
+  useEffect(() => {
+    FONT_STYLES.forEach(loadFonts); // so every choice previews in its own fonts
+    call('/api/admin/settings').then((s) => { setF(s); setSaved(s); }).catch((e) => setMsg(e.message));
+  }, []);
+
+  const changed = useMemo(() => f && saved && SAVED_KEYS.some((k) => String(f[k]) !== String(saved[k])), [f, saved]);
   if (!f) return <p className="adm-empty">{msg || 'Loading…'}</p>;
 
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (k) => (e) => { setMsg(''); setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })); };
 
   async function save(e) {
-    e.preventDefault(); setBusy(true); setMsg('');
+    e?.preventDefault(); setBusy(true); setMsg('');
     try {
       const s = await call('/api/admin/settings', { method: 'PUT', body: f });
-      setF(s); setSavedAlert(s.notify_email); setMsg('Saved. The shop shows the changes straight away.');
+      setF(s); setSaved(s); onBrand?.({ name: s.shop_name, tagline: s.shop_tagline });
+      setMsg('Saved. Your shop shows the changes now.');
     }
     catch (x) { setMsg(x.message); }
     finally { setBusy(false); }
   }
 
   async function sendTest() {
-    setTesting(true); setTestMsg(''); setTestResults([]);
+    setTesting(true); setTest(null);
     try {
       const r = await call('/api/admin/settings/test-email', { method: 'POST' });
-      setTestResults(r.results);
-      const n = r.results.filter((x) => x.ok).length;
-      setTestMsg(`Sent ${n === 1 ? 'a test' : `${n} tests`} to ${r.to.join(', ')}. Check the inbox (and spam).`);
-    } catch (x) { setTestResults(x.data?.results || []); setTestMsg(x.message); }
-    finally { setTesting(false); }
+      setTest({ ok: true, text: `Test email sent to ${r.to.join(', ')}. Check the inbox. If it's not there, look in Spam and mark it "Not spam".` });
+    } catch (x) {
+      setTest({ ok: false, text: x.status === 422 ? x.message : "The test email couldn't be sent. Ask the person who set up your website to check the email settings." });
+    } finally { setTesting(false); }
   }
 
   async function signOutEverywhere() {
@@ -41,77 +50,105 @@ export default function Settings({ call }) {
     catch (x) { setMsg(x.message); }
   }
 
+  const font = fontStyle(f.shop_font);
+
   return (
     <section>
       <div className="adm-head"><h1>Settings</h1></div>
       <form className="adm-settings" onSubmit={save} noValidate>
+
         <fieldset>
-          <legend>Ordering</legend>
-          <label className="adm-checks"><span><input type="checkbox" checked={f.ordering_open} onChange={set('ordering_open')} /> Accept new orders</span></label>
-          <label className="field"><span>Message when orders are paused</span>
-            <input value={f.closed_message} onChange={set('closed_message')} maxLength={300} /></label>
-          <label className="field"><span>Delivery note shown at checkout</span>
-            <input value={f.delivery_note} onChange={set('delivery_note')} maxLength={300} /></label>
+          <legend>Your shop</legend>
+          <div className="adm-brand-preview" style={{ '--serif': headingFont(font), '--sans': bodyFont(font) }}>
+            <span className="adm-preview-label">Preview</span>
+            <Wordmark name={f.shop_name || ' '} tagline={f.shop_tagline} />
+            <p className="adm-preview-h">Baked soft. Loved <em>deeply.</em></p>
+            <p className="adm-preview-p">Thick, tender cookies with golden edges and soft centres.</p>
+          </div>
+          <label className="field"><span>Shop name</span>
+            <input value={f.shop_name} onChange={set('shop_name')} maxLength={30} required /></label>
+          <label className="field"><span>Small line under the name <span className="optional">optional</span></span>
+            <input value={f.shop_tagline} onChange={set('shop_tagline')} maxLength={30} placeholder="e.g. Patisserie" /></label>
+          <div className="field">
+            <span id="font-label">Fonts</span>
+            <div className="adm-fonts" role="radiogroup" aria-labelledby="font-label">
+              {FONT_STYLES.map((s) => (
+                <label key={s.id} className={`adm-font ${f.shop_font === s.id ? 'on' : ''}`}>
+                  <input type="radio" name="shop_font" value={s.id} checked={f.shop_font === s.id} onChange={set('shop_font')} />
+                  <span className="adm-font-h" style={{ fontFamily: headingFont(s) }}>Sweet treats</span>
+                  <span className="adm-font-p" style={{ fontFamily: bodyFont(s) }}>{s.label}</span>
+                </label>
+              ))}
+            </div>
+            <span className="field-hint">Changes the lettering on the whole shop.</span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Taking orders</legend>
+          <label className="adm-switch-row">
+            <input type="checkbox" className="adm-toggle" checked={f.ordering_open} onChange={set('ordering_open')} />
+            <span><b>{f.ordering_open ? 'Open for orders' : 'Orders are paused'}</b>
+              <small>{f.ordering_open ? 'Customers can place orders.' : 'Customers can see the menu but can\u2019t order.'}</small></span>
+          </label>
+          {!f.ordering_open && (
+            <label className="field"><span>Message customers see while paused</span>
+              <input value={f.closed_message} onChange={set('closed_message')} maxLength={300} /></label>
+          )}
+          <label className="field adm-narrow"><span>Order how many days ahead?</span>
+            <span className="adm-suffix"><input type="number" min={0} max={30} value={f.min_notice_days} onChange={set('min_notice_days')} /><i>days</i></span>
+            <span className="field-hint">The earliest date customers can pick. 2 = order today, ready the day after tomorrow.</span></label>
+          <label className="field"><span>Delivery note</span>
+            <input value={f.delivery_note} onChange={set('delivery_note')} maxLength={300} />
+            <span className="field-hint">Shown to customers who choose delivery.</span></label>
           <label className="field adm-narrow"><span>Currency</span>
             <input value={f.currency} onChange={set('currency')} maxLength={8} placeholder="NPR" />
-            <span className="field-hint">Shown before every price, e.g. NPR or Rs.</span></label>
-          <label className="field adm-narrow"><span>Days' notice for orders</span>
-            <input type="number" min={0} max={30} value={f.min_notice_days} onChange={set('min_notice_days')} />
-            <span className="field-hint">2 means an order placed today can be picked up or delivered the day after tomorrow, at the earliest.</span></label>
+            <span className="field-hint">Shown before every price.</span></label>
         </fieldset>
+
         <fieldset>
-          <legend>Order alerts</legend>
-          {!f.email_configured && (
-            <p className="adm-callout">Email sending isn't set up on the server yet, so alerts can't go out. Add an email account
-              (Gmail or Brevo) to the server's settings, then restart it. The README's "Order alert emails" section explains how.</p>
-          )}
+          <legend>Order emails</legend>
+          {!f.email_configured ? (
+            <p className="adm-callout">Order emails aren't switched on yet. Ask the person who set up your website to turn them on.
+              Until then, new orders still show up in the Orders tab.</p>
+          ) : null}
+          <label className="field"><span>Email me new orders at</span>
+            <input value={f.notify_email} onChange={set('notify_email')} placeholder="you@gmail.com" maxLength={300} inputMode="email" />
+            <span className="field-hint">You'll get an email the moment someone orders. To send to two people, put a comma between the addresses.</span></label>
           {f.email_configured && (
-            <p className="field-hint adm-accounts">
-              Sending from {f.email_accounts.length === 1 ? 'one account' : `${f.email_accounts.length} accounts, in this order`}:{' '}
-              {f.email_accounts.join(' → ')}.
-              {f.email_accounts.length === 1 && ' Add a backup account in .env so alerts still go out if this one fails.'}
-              {' '}If every account fails, the server tries again after 1, 5 and 15 minutes.
-            </p>
-          )}
-          <label className="field"><span>Email new orders to</span>
-            <input value={f.notify_email} onChange={set('notify_email')} placeholder="you@example.com" maxLength={300} inputMode="email" />
-            <span className="field-hint">Every new order is emailed here as soon as it's placed. Separate several addresses with commas. Leave empty to turn alerts off.</span></label>
-          <div className="adm-test">
-            <button type="button" className="btn btn-ghost adm-sm" onClick={sendTest}
-              disabled={testing || !f.email_configured || !savedAlert || savedAlert !== f.notify_email}>
-              {testing ? 'Sending…' : 'Send test email'}
-            </button>
-            <p className="adm-msg" role="status">{testMsg || (savedAlert !== f.notify_email ? 'Save first, then send a test.' : '')}</p>
-          </div>
-          {testResults.length > 0 && (
-            <ul className="adm-results">
-              {testResults.map((r) => (
-                <li key={r.account} className={r.ok ? 'ok' : 'bad'}>
-                  <b>{r.ok ? '✓' : '✕'}</b> {r.account}{r.ok ? ' sent the test' : ` failed: ${r.error}`}
-                </li>
-              ))}
-            </ul>
+            <div className="adm-test">
+              <button type="button" className="btn btn-ghost adm-sm" onClick={sendTest}
+                disabled={testing || !saved.notify_email || saved.notify_email !== f.notify_email}>
+                {testing ? 'Sending…' : 'Send me a test email'}
+              </button>
+              {saved.notify_email !== f.notify_email
+                ? <p className="adm-msg">Save first, then send a test.</p>
+                : test && <p className={`adm-msg ${test.ok ? 'adm-ok' : 'adm-bad'}`} role="status">{test.text}</p>}
+            </div>
           )}
         </fieldset>
+
         <fieldset>
-          <legend>Contact details on the site</legend>
-          <label className="field"><span>Instagram handle</span>
-            <input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></label>
+          <legend>Contact details</legend>
+          <p className="field-hint adm-fieldset-note">Shown in the Contact part of your shop. Leave any of them empty to hide it.</p>
+          <label className="field"><span>Instagram name</span>
+            <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span></label>
           <label className="field"><span>WhatsApp number</span>
             <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} />
-            <span className="field-hint">Digits with the country code, no spaces.</span></label>
+            <span className="field-hint">Start with 977, then the number. No spaces.</span></label>
           <label className="field"><span>Email</span>
             <input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></label>
         </fieldset>
+
         <fieldset>
           <legend>Security</legend>
-          <p className="field-hint adm-security-note">Lost a phone, or signed in on someone else's computer? This signs admin out everywhere.
-            Changing the admin password on the server does the same.</p>
+          <p className="field-hint adm-fieldset-note">Lost your phone, or signed in on someone else's computer? This signs you out everywhere. You can sign straight back in here.</p>
           <button type="button" className="btn btn-ghost adm-sm adm-danger-btn" onClick={signOutEverywhere}>Sign out on all devices</button>
         </fieldset>
-        <div className="adm-save">
-          <button className="btn btn-primary adm-sm" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
-          <p className="adm-msg" role="status">{msg}</p>
+
+        <div className={`adm-save ${changed ? 'dirty' : ''}`}>
+          <p className="adm-msg" role="status">{changed ? 'You have unsaved changes.' : msg}</p>
+          <button className="btn btn-primary adm-sm" type="submit" disabled={busy || !changed}>{busy ? 'Saving…' : 'Save changes'}</button>
         </div>
       </form>
     </section>

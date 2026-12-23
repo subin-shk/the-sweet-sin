@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../styles/site.css';
 import '../styles/checkout.css';
+import { DEFAULT_BRAND, applyFonts } from '../brand.js';
 import { api } from '../api.js';
 import { useReveal } from './effects.js';
 import { Header, Hero, Band, Texture, Story, OrderSection, Contact, Footer } from './Sections.jsx';
@@ -8,7 +9,9 @@ import Menu from './Menu.jsx';
 import Basket from './Basket.jsx';
 
 const BOX_KEY = 'tss-box';
-const DEFAULT_SETTINGS = { currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
+// The last name, tagline and fonts seen, so a renamed shop doesn't flash its old look while loading.
+const savedBrand = () => { try { return JSON.parse(localStorage.getItem('tss-brand')) || {}; } catch { return {}; } };
+const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, ...savedBrand(), currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
 
 // The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.
 const lineKey = (id, size) => (size ? `${id}|${size}` : id);
@@ -34,7 +37,11 @@ export default function Site() {
   const load = useCallback(() => {
     setStatus('loading');
     api('/api/menu')
-      .then((data) => { setMenu(data); setStatus('ready'); })
+      .then((data) => {
+        setMenu(data); setStatus('ready');
+        const { shop_name, shop_tagline, shop_font } = data.settings;
+        try { localStorage.setItem('tss-brand', JSON.stringify({ shop_name, shop_tagline, shop_font })); } catch {}
+      })
       .catch(() => setStatus('error'));
   }, []);
   useEffect(load, [load]);
@@ -55,6 +62,11 @@ export default function Site() {
       message: product.allows_message ? l.message || '' : '' };
   }).filter(Boolean), [box, menu.products]);
   const count = lines.reduce((s, l) => s + l.qty, 0);
+  const brand = { name: menu.settings.shop_name || 'The Sweet Sin', tagline: menu.settings.shop_tagline ?? '' };
+  useEffect(() => {
+    document.title = document.title.replace(/^[^—]*—/, `${brand.name} —`);
+  }, [brand.name]);
+  useEffect(() => { applyFonts(menu.settings.shop_font); }, [menu.settings.shop_font]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -83,18 +95,18 @@ export default function Site() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <Header count={count} bump={bump} onOpenBasket={openBasket} />
+      <Header count={count} bump={bump} onOpenBasket={openBasket} brand={brand} />
       <main id="main">
         <Hero />
         <Band names={menu.products.map((p) => p.name)} />
-        <Menu products={menu.products} currency={menu.settings.currency} onAdd={add}
+        <Menu products={menu.products} currency={menu.settings.currency} noticeDays={menu.settings.min_notice_days} onAdd={add}
           loading={status === 'loading'} error={status === 'error'} onRetry={load} />
         <Texture />
-        <Story />
-        <OrderSection onOpenBasket={openBasket} />
+        <Story brand={brand} />
+        <OrderSection onOpenBasket={openBasket} noticeDays={menu.settings.min_notice_days} />
         <Contact settings={menu.settings} />
       </main>
-      <Footer />
+      <Footer brand={brand} />
 
       <Basket open={basketOpen} onClose={() => setBasketOpen(false)} lines={lines} settings={menu.settings}
         setQty={setQty} setMessage={setMessage} remove={remove} clear={clear} />

@@ -1,3 +1,4 @@
+import NoticeAhead from './NoticeAhead.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
 import { api, formatPrice, imageProps } from '../api.js';
@@ -105,6 +106,7 @@ export default function Basket({ open, onClose, lines, settings, setQty, setMess
             </div>
             <div className="drawer-foot">
               <div className="summary"><span>Total</span><strong>{!n ? '—' : allPriced ? formatPrice(total, cur) : 'To be confirmed'}</strong></div>
+              {settings.ordering_open && n > 0 && <NoticeAhead days={settings.min_notice_days} className="compact" />}
               {settings.ordering_open ? (
                 <p className="notice">No payment online. We call to confirm your order, then you pay on pickup or delivery.</p>
               ) : (
@@ -225,7 +227,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
 function Confirmation({ done, settings, onClose }) {
   const when = new Date(done.date + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const wa = settings.whatsapp
-    ? `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(`Hello The Sweet Sin! I just placed order ${done.code}.`)}`
+    ? `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(`Hello ${settings.shop_name || 'there'}! I just placed order ${done.code}.`)}`
     : null;
   return (
     <>

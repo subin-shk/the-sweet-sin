@@ -5,21 +5,26 @@ import { api } from '../api.js';
 import Orders from './Orders.jsx';
 import Products from './Products.jsx';
 import Settings from './Settings.jsx';
+import Wordmark from '../Wordmark.jsx';
 
 const TABS = [['orders', 'Orders'], ['menu', 'Menu items'], ['settings', 'Settings']];
 
 export default function Admin() {
   const [authed, setAuthed] = useState(null);
+  const [brand, setBrand] = useState({ name: 'The Sweet Sin', tagline: 'Patisserie' });
   useEffect(() => {
-    document.title = 'Admin — The Sweet Sin';
     api('/api/admin/session').then((r) => setAuthed(r.authed)).catch(() => setAuthed(false));
+    api('/api/menu').then(({ settings: s }) => setBrand({ name: s.shop_name || 'The Sweet Sin', tagline: s.shop_tagline ?? '' })).catch(() => {});
   }, []);
+  useEffect(() => { document.title = `Admin — ${brand.name}`; }, [brand.name]);
 
   if (authed === null) return null;
-  return authed ? <Dashboard onSignOut={() => setAuthed(false)} /> : <Login onIn={() => setAuthed(true)} />;
+  return authed
+    ? <Dashboard onSignOut={() => setAuthed(false)} brand={brand} onBrand={setBrand} />
+    : <Login onIn={() => setAuthed(true)} brand={brand} />;
 }
 
-function Login({ onIn }) {
+function Login({ onIn, brand }) {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,7 +36,7 @@ function Login({ onIn }) {
   return (
     <main className="adm-login">
       <form onSubmit={submit} className="adm-login-card">
-        <p className="wordmark"><b>THE SWEET SIN</b><span>PATISSERIE</span></p>
+        <Wordmark as="p" name={brand.name} tagline={brand.tagline} />
         <h1>Bakery admin</h1>
         <div className="field">
           <label htmlFor="pw">Password</label>
@@ -44,7 +49,7 @@ function Login({ onIn }) {
   );
 }
 
-function Dashboard({ onSignOut }) {
+function Dashboard({ onSignOut, brand, onBrand }) {
   const [tab, setTab] = useState(() => (TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'orders'));
   const [newCount, setNewCount] = useState(0);
 
@@ -65,7 +70,7 @@ function Dashboard({ onSignOut }) {
     <div className="adm">
       <header className="adm-top">
         <div className="adm-top-inner">
-          <a className="wordmark" href="/" title="View the shop"><b>THE SWEET SIN</b><span>ADMIN</span></a>
+          <Wordmark as="a" href="/" title="View the shop" name={brand.name} tagline="Admin" />
           <nav className="adm-tabs" aria-label="Admin sections">
             {TABS.map(([k, label]) => (
               <button key={k} type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
@@ -82,7 +87,7 @@ function Dashboard({ onSignOut }) {
       <main className="adm-main">
         {tab === 'orders' && <Orders call={guard(api)} onNewCount={setNewCount} />}
         {tab === 'menu' && <Products call={guard(api)} />}
-        {tab === 'settings' && <Settings call={guard(api)} />}
+        {tab === 'settings' && <Settings call={guard(api)} onBrand={onBrand} />}
       </main>
     </div>
   );

@@ -6,12 +6,13 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
+import { FONT_STYLES } from '../src/brand.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
 const SECTIONS = ['cookies', 'boxes', 'cakes'];
 const MESSAGE_MAX = 60;
-const PUBLIC_SETTINGS = ['currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
+const PUBLIC_SETTINGS = ['shop_name', 'shop_tagline', 'shop_font', 'currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
 
 // Dates are the shop's dates (Nepal), whatever timezone the server runs in.
 const shopDate = (offsetDays = 0) =>
@@ -324,7 +325,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     const to = emailList((await getSettings()).notify_email);
     if (!to.length) return res.status(422).json({ error: 'Save an alert email address first.' });
     // Each account sends its own test, so a broken backup shows up now rather than on the day it's needed.
-    const results = await mailer.sendEach({ to: to.join(', '), subject: 'Test alert from The Sweet Sin',
+    const results = await mailer.sendEach({ to: to.join(', '), subject: `Test alert from ${(await getSettings()).shop_name || 'your shop'}`,
       text: 'This is a test. New orders will be emailed to this address.',
       html: '<p style="font-family:Georgia,serif;font-size:18px">This is a test. New orders will be emailed to this address.</p>' });
     results.filter((r) => !r.ok).forEach((r) => console.error(`[email] Test via ${r.account} failed: ${r.error}`));
@@ -334,6 +335,9 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   admin.put('/settings', async (req, res) => {
     const b = req.body ?? {};
     const next = {
+      shop_name: str(b.shop_name, 30),
+      shop_tagline: str(b.shop_tagline, 30),
+      shop_font: FONT_STYLES.some((f) => f.id === b.shop_font) ? b.shop_font : 'classic',
       currency: str(b.currency, 8),
       instagram: str(b.instagram, 60).replace(/^@/, ''),
       whatsapp: str(b.whatsapp, 20).replace(/[^\d]/g, ''),
@@ -344,6 +348,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       min_notice_days: String(noticeDays(b.min_notice_days)),
       notify_email: emailList(b.notify_email).join(', '),
     };
+    if (next.shop_name.length < 2) return res.status(422).json({ error: 'The shop needs a name.', fields: { shop_name: 'Enter the shop name.' } });
     const badAlert = emailList(b.notify_email).find((e) => !validEmail(e));
     if (badAlert) return res.status(422).json({ error: `"${badAlert}" doesn't look like an email address.`, fields: { notify_email: 'Check this address.' } });
     if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return res.status(422).json({ error: 'That email looks incomplete.', fields: { email: 'Check the email.' } });

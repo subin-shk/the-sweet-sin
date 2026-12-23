@@ -1,3 +1,4 @@
+import NoticeAhead from './NoticeAhead.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
 import { formatPrice, imageProps } from '../api.js';
@@ -65,7 +66,7 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
   );
 }
 
-export default function Menu({ products, currency, onAdd, loading, error, onRetry }) {
+export default function Menu({ products, currency, noticeDays, onAdd, loading, error, onRetry }) {
   const cookies = products.filter((p) => p.section === 'cookies');
   const boxes = products.filter((p) => p.section === 'boxes');
   const cakes = products.filter((p) => p.section === 'cakes');
@@ -80,6 +81,7 @@ export default function Menu({ products, currency, onAdd, loading, error, onRetr
           </div>
           <p className="lede reveal">Each one is thick, tender and baked to that just-set middle. Pair them with something from our boxes, then build your order.</p>
         </div>
+        <NoticeAhead days={noticeDays} className="reveal" />
 
         {loading && <p className="menu-state">Warming up the oven…</p>}
         {error && (

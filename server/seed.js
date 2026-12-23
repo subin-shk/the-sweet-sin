@@ -71,6 +71,9 @@ export const SEED_PRODUCTS = [
 ];
 
 export const DEFAULT_SETTINGS = {
+  shop_name: 'The Sweet Sin',
+  shop_tagline: 'Patisserie',     // the small line under the name
+  shop_font: 'classic',           // a font pair from src/brand.js
   currency: 'NPR',
   instagram: '',
   whatsapp: '',

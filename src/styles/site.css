@@ -456,3 +456,24 @@ section[id]{scroll-margin-top:70px}
   *,*::before,*::after{animation:none !important;transition-duration:.01ms !important}
   .js .reveal{opacity:1;transform:none}
 }
+
+/* Shop name (Wordmark.jsx): any name the owner types fits, on any screen. */
+.wordmark b,.wordmark>span,.footer-word,.footer-word small{text-transform:uppercase}
+.wm-name{font-style:normal}
+.wm-name.wm-m,.wm-name.wm-l{display:inline-block;white-space:normal;text-wrap:balance;line-height:1.12;max-width:100%}
+.wm-name.wm-m{font-size:.8em;letter-spacing:.2em}
+.wm-name.wm-l{font-size:.66em;letter-spacing:.12em}
+.nav>.wordmark{min-width:0;flex:0 1 auto}
+@media (max-width:560px){
+  .wm-name.wm-m{font-size:.85em;letter-spacing:.12em}
+  .wm-name.wm-l{font-size:.75em;letter-spacing:.06em}
+}
+
+/* "Order N days ahead": highlighted wherever customers decide when to order */
+.notice-ahead{display:flex;gap:.85rem;align-items:flex-start;margin:0 0 clamp(2rem,4vw,3rem);padding:1rem 1.2rem;border-radius:var(--radius);
+  background:var(--blush-soft);border:1px solid rgba(107,31,46,.22);border-left:4px solid var(--burgundy);color:var(--cocoa-2);font-size:.98rem;line-height:1.5;max-width:46rem}
+.notice-ahead svg{flex:none;width:22px;height:22px;color:var(--burgundy);margin-top:.05rem}
+.notice-ahead b{color:var(--burgundy);font-weight:600}
+.order-copy .notice-ahead{margin:1.6rem 0 0}
+.notice-ahead.compact{font-size:.83rem;padding:.75rem .9rem;margin:0 0 .7rem;gap:.6rem}
+.notice-ahead.compact svg{width:18px;height:18px}

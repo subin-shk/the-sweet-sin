@@ -1,3 +1,5 @@
+import NoticeAhead from './NoticeAhead.jsx';
+import Wordmark from '../Wordmark.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
 import { imageProps } from '../api.js';
@@ -12,7 +14,7 @@ export const ArrowIcon = () => (
 );
 
 /* ---------------- Header ---------------- */
-export function Header({ count, bump, onOpenBasket }) {
+export function Header({ count, bump, onOpenBasket, brand }) {
   const scrolled = useScrolled();
   const active = useActiveSection(NAV.map(([id]) => id));
   const [open, setOpen] = useState(false);
@@ -40,9 +42,7 @@ export function Header({ count, bump, onOpenBasket }) {
   return (
     <header className={`site-header ${scrolled ? 'scrolled' : ''}`} id="top">
       <nav className="nav wrap" aria-label="Primary" ref={navRef}>
-        <a className="wordmark" href="#home" aria-label="The Sweet Sin, home">
-          <b>THE SWEET SIN</b><span>PATISSERIE</span>
-        </a>
+        <Wordmark as="a" href="#home" aria-label={`${brand.name}, home`} name={brand.name} tagline={brand.tagline} />
 
         <ul className={`nav-links ${open ? 'open' : ''}`} id="nav-links" ref={linksRef} onClick={(e) => e.target.closest('a') && setOpen(false)}>
           {NAV.map(([id, label]) => (
@@ -158,14 +158,14 @@ export function Texture() {
 
 /* ---------------- Story ---------------- */
 const STORY = 'https://images.unsplash.com/photo-1639678111962-88fffeb071cb?auto=format&fit=crop';
-export function Story() {
+export function Story({ brand }) {
   return (
     <section className="section" id="story" aria-labelledby="story-title">
       <div className="wrap story-grid">
         <div className="story-copy reveal">
           <span className="eyebrow">Our story</span>
           <h2 id="story-title">A small bakery with a <em>soft spot.</em></h2>
-          <p>The Sweet Sin is an online bakery that starts with texture — a tender middle, a golden edge, and chocolate that melts rather than snaps. Cookies first, and a few desserts we couldn't resist.</p>
+          <p>{brand.name} is an online bakery that starts with texture — a tender middle, a golden edge, and chocolate that melts rather than snaps. Cookies first, and a few desserts we couldn't resist.</p>
           <p>We believe a good bake can turn an ordinary afternoon into a little occasion. Here you'll find the things we love most, ready to share with the people you love.</p>
         </div>
         <div className="story-media reveal">
@@ -184,7 +184,7 @@ export function Story() {
 }
 
 /* ---------------- How to order ---------------- */
-export function OrderSection({ onOpenBasket }) {
+export function OrderSection({ onOpenBasket, noticeDays }) {
   return (
     <section className="section order" id="order" aria-labelledby="order-title">
       <div className="wrap order-grid">
@@ -200,6 +200,7 @@ export function OrderSection({ onOpenBasket }) {
             <li>Pick pickup or delivery and a date.</li>
             <li>We call to confirm. Pay on pickup or delivery.</li>
           </ol>
+          <NoticeAhead days={noticeDays} />
           <div className="order-actions">
             <a className="btn btn-primary" href="#menu">Choose treats <ArrowIcon /></a>
             <button className="btn btn-ghost" type="button" onClick={onOpenBasket} aria-haspopup="dialog" aria-controls="basket">View your box</button>
@@ -257,12 +258,12 @@ function backToTop(e) {
   document.querySelector('.wordmark')?.focus({ preventScroll: true });
 }
 
-export function Footer() {
+export function Footer({ brand }) {
   return (
     <footer className="site-footer">
       <div className="wrap">
         <div className="footer-top">
-          <p className="footer-word">THE SWEET SIN<small>PATISSERIE</small></p>
+          <Wordmark as="p" className="footer-word" small="small" name={brand.name} tagline={brand.tagline} />
           <p className="footer-tag">Little moments, beautifully baked.</p>
         </div>
         <ul className="footer-links">
@@ -273,7 +274,7 @@ export function Footer() {
           <li><a href="#top" onClick={backToTop}>Back to top ↑</a></li>
         </ul>
         <div className="footer-meta">
-          <span>© {new Date().getFullYear()} The Sweet Sin</span>
+          <span>© {new Date().getFullYear()} {brand.name}</span>
           <span>Baked to order</span>
         </div>
       </div>

@@ -456,3 +456,18 @@ test('orders need 2 days notice by default, and admin can change it', async () =
   assert.equal(silly.body.min_notice_days, 30);
   await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, min_notice_days: '2' } });
 });
+
+test('the shop name and the line under it can be changed in admin', async () => {
+  const s = (await req('/api/admin/settings', { auth: true })).body;
+  assert.equal(s.shop_name, 'The Sweet Sin');
+  assert.equal(s.shop_tagline, 'Patisserie');
+  const r = await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, shop_name: '  Sugar & Spice  ', shop_tagline: '' } });
+  assert.equal(r.status, 200);
+  const pub = (await req('/api/menu')).body.settings;
+  assert.equal(pub.shop_name, 'Sugar & Spice');
+  assert.equal(pub.shop_tagline, '');
+  const empty = await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, shop_name: ' ' } });
+  assert.equal(empty.status, 422);
+  assert.ok(empty.body.fields.shop_name);
+  await req('/api/admin/settings', { method: 'PUT', auth: true, body: s });
+});
