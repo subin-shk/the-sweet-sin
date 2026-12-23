@@ -7,6 +7,7 @@ Online bakery storefront with ordering and an admin dashboard.
   - see new orders and move them through *New → Confirmed → Ready → Completed* (or *Cancelled*), set the final total, and keep private notes
   - add, edit, reorder, hide or delete menu items, upload photos, set prices, tags, and mark items sold out
   - change contact details (Instagram, WhatsApp, email), currency, the delivery note, and pause ordering
+  - get an email for every new order (Settings → Order alerts)
 
 Built with React + Vite (frontend), Express (API), and SQLite (database).
 
@@ -35,6 +36,17 @@ npm run dev
    npm run build
    NODE_ENV=production npm start
    ```
+
+### Order alert emails
+
+New orders can be emailed to you the moment they're placed. The server needs an email account to send from:
+
+1. In `.env`, fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` (see `.env.example`), plus `SITE_URL` so the email links back to admin.
+   - **Gmail:** turn on 2-Step Verification for the account, create an App Password at https://myaccount.google.com/apppasswords, and use `smtp.gmail.com`, port `465`, your Gmail address, and the app password (not your normal password).
+2. Restart the server.
+3. In `/admin` → **Settings** → **Order alerts**, enter the address that should receive orders, save, and press **Send test email**.
+
+If sending ever fails, the order still goes through and is waiting in admin; the error is written to the server log.
 
 The server listens on `PORT` (default 3001) and serves both the shop and the API. It works on any host that runs a Node server with a persistent disk: a VPS, Render (with a disk), Railway (with a volume), Fly.io (with a volume).
 

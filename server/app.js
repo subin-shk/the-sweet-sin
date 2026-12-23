@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
+import { orderEmail } from './mailer.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
 const SECTIONS = ['cookies', 'boxes', 'cakes'];
@@ -16,7 +17,7 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
  * Builds the Express app. Kept separate from index.js so tests can start it on
  * a throwaway data directory.
  */
-export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secureCookies = false }) {
+export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8 }) {
   const db = openDb(dataDir);
   const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -43,6 +44,21 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     out.ordering_open = out.ordering_open === '1';
     return out;
   };
+  // Admin also sees where alerts go, and whether the server can send email at all.
+  const adminSettings = () => ({ ...publicSettings(), notify_email: getSettings().notify_email ?? '', email_configured: !!mailer.configured });
+  const emailList = (v) => str(v, 300).split(/[,;\s]+/).filter(Boolean);
+  const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const adminUrl = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin#orders` : '';
+
+  // Fire-and-forget: a failed email never blocks or undoes an order.
+  function sendOrderAlert(order) {
+    const to = emailList(getSettings().notify_email);
+    if (!mailer.configured || !to.length) return Promise.resolve(false);
+    const mail = orderEmail(order, { currency: getSettings().currency, adminUrl });
+    return mailer.send({ to: to.join(', '), replyTo: order.email || undefined, ...mail })
+      .then(() => true)
+      .catch((err) => { console.error(`Order alert for ${order.code} could not be sent:`, err.message); return false; });
+  }
   const rowToProduct = (r) => ({
     id: r.id, name: r.name, description: r.description, section: r.section, price: r.price,
     image: r.image, image_alt: r.image_alt, tag: r.tag,
@@ -66,7 +82,7 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     res.set('Cache-Control', 'no-store').json({ products, settings: publicSettings() });
   });
 
-  const orderLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 8, message: 'Too many orders from this connection. Please try again in a few minutes.' });
+  const orderLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: ordersPerTenMinutes, message: 'Too many orders from this connection. Please try again in a few minutes.' });
   app.post('/api/orders', orderLimiter, (req, res) => {
     const b = req.body ?? {};
     if (b.website) return res.status(400).json({ error: 'Something went wrong.' }); // honeypot
@@ -117,6 +133,8 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     const code = newCode();
     db.prepare(`INSERT INTO orders (code,customer_name,phone,email,fulfilment,address,preferred_date,notes,items,total)
       VALUES (?,?,?,?,?,?,?,?,?,?)`).run(code, name, phone, email, fulfilment, fulfilment === 'delivery' ? address : '', date, notes, JSON.stringify(lines), total);
+    const saved = db.prepare('SELECT * FROM orders WHERE code = ?').get(code);
+    app.locals.lastAlert = sendOrderAlert(rowToOrder(saved));
     res.status(201).json({ code, total, items: lines });
   });
 
@@ -262,7 +280,21 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
   }
 
   /* settings */
-  admin.get('/settings', (req, res) => res.json(publicSettings()));
+  admin.get('/settings', (req, res) => res.json(adminSettings()));
+  admin.post('/settings/test-email', async (req, res) => {
+    if (!mailer.configured) return res.status(409).json({ error: 'Email sending is not set up on the server yet (see SMTP settings in the README).' });
+    const to = emailList(getSettings().notify_email);
+    if (!to.length) return res.status(422).json({ error: 'Save an alert email address first.' });
+    try {
+      await mailer.send({ to: to.join(', '), subject: 'Test alert from The Sweet Sin',
+        text: 'This is a test. New orders will be emailed to this address.',
+        html: '<p style="font-family:Georgia,serif;font-size:18px">This is a test. New orders will be emailed to this address.</p>' });
+      res.json({ ok: true, to });
+    } catch (err) {
+      console.error('Test email failed:', err.message);
+      res.status(502).json({ error: `The email server refused: ${err.message}` });
+    }
+  });
   admin.put('/settings', (req, res) => {
     const b = req.body ?? {};
     const next = {
@@ -273,11 +305,14 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       ordering_open: b.ordering_open ? '1' : '0',
       closed_message: str(b.closed_message, 300),
       delivery_note: str(b.delivery_note, 300),
+      notify_email: emailList(b.notify_email).join(', '),
     };
+    const badAlert = emailList(b.notify_email).find((e) => !validEmail(e));
+    if (badAlert) return res.status(422).json({ error: `"${badAlert}" doesn't look like an email address.`, fields: { notify_email: 'Check this address.' } });
     if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return res.status(422).json({ error: 'That email looks incomplete.', fields: { email: 'Check the email.' } });
     const up = db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
     db.transaction(() => Object.entries(next).forEach(([k, v]) => up.run(k, v)))();
-    res.json(publicSettings());
+    res.json(adminSettings());
   });
 
   app.use('/api/admin', admin);

@@ -78,4 +78,5 @@ export const DEFAULT_SETTINGS = {
   ordering_open: '1',
   closed_message: "We're taking a short break from orders. Check back soon!",
   delivery_note: 'Delivery inside the valley. We confirm the delivery charge when we call.',
+  notify_email: '',
 };

@@ -5,7 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
 
-let server, db, base, dataDir, cookie = '';
+let server, db, app, base, dataDir, cookie = '';
+
+// Stands in for the SMTP server: records what would have been sent.
+const mailer = { configured: true, fail: false, sent: [],
+  async send(m) { if (this.fail) throw new Error('SMTP down'); this.sent.push(m); } };
 
 const tomorrow = () => { const d = new Date(Date.now() + 86400000); return d.toISOString().slice(0, 10); };
 const req = async (p, { method = 'GET', body, auth = false, form } = {}) => {
@@ -22,8 +26,7 @@ const order = (over = {}) => ({
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-test-'));
-  let app;
-  ({ app, db } = createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32) }));
+  ({ app, db } = createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100 }));
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -169,4 +172,50 @@ test('admin validates sizes', async () => {
   assert.equal(ok.status, 201);
   assert.deepEqual(ok.body.options, [{ label: '1 lb', price: 900 }, { label: '2 lb', price: null }]);
   assert.equal(ok.body.allows_message, true);
+});
+
+test('new orders are emailed to the alert address', async () => {
+  const settings = (await req('/api/admin/settings', { auth: true })).body;
+  assert.equal(settings.email_configured, true);
+  assert.equal((await req('/api/menu')).body.settings.notify_email, undefined, 'alert address stays private');
+
+  mailer.sent.length = 0;
+  await req('/api/orders', { method: 'POST', body: order() });
+  await app.locals.lastAlert;
+  assert.equal(mailer.sent.length, 0, 'no address saved yet, so no email');
+
+  const bad = await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...settings, notify_email: 'owner@example, oops' } });
+  assert.equal(bad.status, 422);
+  const saved = await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...settings, notify_email: 'owner@example.com; helper@example.com' } });
+  assert.equal(saved.body.notify_email, 'owner@example.com, helper@example.com');
+
+  const r = await req('/api/orders', { method: 'POST', body: order({
+    name: '<b>Asha</b>', email: 'asha@example.com', fulfilment: 'delivery', address: 'Jhamsikhel, Lalitpur',
+    items: [{ id: 'black-forest-cake', qty: 1, size: '2 lb', message: '<script>x</script> Happy birthday' }],
+  }) });
+  assert.equal(r.status, 201);
+  await app.locals.lastAlert;
+  assert.equal(mailer.sent.length, 1);
+  const m = mailer.sent[0];
+  assert.equal(m.to, 'owner@example.com, helper@example.com');
+  assert.equal(m.replyTo, 'asha@example.com');
+  assert.match(m.subject, new RegExp(`New order ${r.body.code}`));
+  assert.match(m.text, /Black Forest Cake \(2 lb\)/);
+  assert.match(m.text, /Message on cake: "<script>x<\/script> Happy birthday"/);
+  assert.match(m.text, /https:\/\/shop\.example\/admin#orders/);
+  assert.ok(!m.html.includes('<script>') && !m.html.includes('<b>Asha'), 'customer text is escaped in the HTML email');
+  assert.match(m.html, /&lt;script&gt;x&lt;\/script&gt; Happy birthday/);
+});
+
+test('a failing email never blocks an order', async () => {
+  mailer.fail = true;
+  const r = await req('/api/orders', { method: 'POST', body: order() });
+  assert.equal(r.status, 201);
+  assert.equal(await app.locals.lastAlert, false);
+  const t = await req('/api/admin/settings/test-email', { method: 'POST', auth: true });
+  assert.equal(t.status, 502);
+  mailer.fail = false;
+  const ok = await req('/api/admin/settings/test-email', { method: 'POST', auth: true });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.to, ['owner@example.com', 'helper@example.com']);
 });

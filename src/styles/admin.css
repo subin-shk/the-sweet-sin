@@ -147,3 +147,9 @@
 .adm-price-note{padding-top:.75rem}
 .adm-size{color:var(--burgundy);font-weight:600}
 .adm-cake-msg{display:block;font-size:.85rem;font-style:italic;color:var(--cocoa-2);margin-top:.15rem}
+
+/* Order alerts */
+.adm-callout{font-size:.88rem;line-height:1.55;background:var(--blush-soft);color:var(--cocoa-2);padding:.75rem .9rem;border-radius:4px;margin:.2rem 0 1rem}
+.adm-callout code{font-size:.85em;background:rgba(59,38,32,.07);padding:.05rem .3rem;border-radius:3px}
+.adm-test{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:-.2rem 0 1rem}
+.adm-test .adm-msg{margin:0}

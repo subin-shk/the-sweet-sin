@@ -2,6 +2,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { createMailer } from './mailer.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // `--dev` (used by npm run dev) wins even if NODE_ENV=production is set machine-wide.
@@ -25,6 +26,8 @@ const { app } = createApp({
   adminPassword,
   sessionSecret,
   secureCookies: isProd,
+  mailer: createMailer(),
+  siteUrl: process.env.SITE_URL || '',
 });
 
 const port = Number(process.env.PORT) || 3001;

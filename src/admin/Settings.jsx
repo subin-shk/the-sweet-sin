@@ -4,17 +4,30 @@ export default function Settings({ call }) {
   const [f, setF] = useState(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [savedAlert, setSavedAlert] = useState('');
 
-  useEffect(() => { call('/api/admin/settings').then(setF).catch((e) => setMsg(e.message)); }, []);
+  useEffect(() => { call('/api/admin/settings').then((s) => { setF(s); setSavedAlert(s.notify_email); }).catch((e) => setMsg(e.message)); }, []);
   if (!f) return <p className="adm-empty">{msg || 'Loading…'}</p>;
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
   async function save(e) {
     e.preventDefault(); setBusy(true); setMsg('');
-    try { setF(await call('/api/admin/settings', { method: 'PUT', body: f })); setMsg('Saved. The shop shows the changes straight away.'); }
+    try {
+      const s = await call('/api/admin/settings', { method: 'PUT', body: f });
+      setF(s); setSavedAlert(s.notify_email); setMsg('Saved. The shop shows the changes straight away.');
+    }
     catch (x) { setMsg(x.message); }
     finally { setBusy(false); }
+  }
+
+  async function sendTest() {
+    setTesting(true); setTestMsg('');
+    try { const r = await call('/api/admin/settings/test-email', { method: 'POST' }); setTestMsg(`Sent to ${r.to.join(', ')}. Check the inbox (and spam).`); }
+    catch (x) { setTestMsg(x.message); }
+    finally { setTesting(false); }
   }
 
   return (
@@ -30,6 +43,23 @@ export default function Settings({ call }) {
             <input value={f.delivery_note} onChange={set('delivery_note')} maxLength={300} /></label>
           <label className="field adm-narrow"><span>Currency</span>
             <input value={f.currency} onChange={set('currency')} maxLength={8} placeholder="Rs." /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Order alerts</legend>
+          {!f.email_configured && (
+            <p className="adm-callout">Email sending isn't set up on the server yet, so alerts can't go out. Add the SMTP settings to the
+              server's <code>.env</code> file (the README explains how), then restart it.</p>
+          )}
+          <label className="field"><span>Email new orders to</span>
+            <input value={f.notify_email} onChange={set('notify_email')} placeholder="you@example.com" maxLength={300} inputMode="email" />
+            <span className="field-hint">Every new order is emailed here as soon as it's placed. Separate several addresses with commas. Leave empty to turn alerts off.</span></label>
+          <div className="adm-test">
+            <button type="button" className="btn btn-ghost adm-sm" onClick={sendTest}
+              disabled={testing || !f.email_configured || !savedAlert || savedAlert !== f.notify_email}>
+              {testing ? 'Sending…' : 'Send test email'}
+            </button>
+            <p className="adm-msg" role="status">{testMsg || (savedAlert !== f.notify_email ? 'Save first, then send a test.' : '')}</p>
+          </div>
         </fieldset>
         <fieldset>
           <legend>Contact details on the site</legend>
