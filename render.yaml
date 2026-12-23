@@ -1,0 +1,30 @@
+# Render blueprint: Render → New → Blueprint → pick this repo. It creates the
+# web service below and asks for each "sync: false" value. See README → "Go live".
+services:
+  - type: web
+    name: the-sweet-sin
+    runtime: node
+    plan: free
+    region: singapore            # closest Render region to Nepal
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET
+        generateValue: true      # Render makes a long random one
+      - key: ADMIN_PASSWORD      # at least 12 characters
+        sync: false
+      - key: DATABASE_URL        # from Turso, starts with libsql://
+        sync: false
+      - key: DATABASE_AUTH_TOKEN # from Turso
+        sync: false
+      - key: SITE_URL            # e.g. https://the-sweet-sin.onrender.com
+        sync: false
+      - key: BREVO_API_KEY       # for order alert emails (optional)
+        sync: false
+      - key: BREVO_FROM          # e.g. The Sweet Sin <you@gmail.com>
+        sync: false

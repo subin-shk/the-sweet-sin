@@ -25,18 +25,25 @@ if (isProd && (adminPassword.length < 12 || sessionSecret.length < 32)) {
   process.exit(1);
 }
 
-const { app } = await createApp({
-  dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
-  databaseUrl: process.env.DATABASE_URL || undefined,
-  databaseToken: process.env.DATABASE_AUTH_TOKEN || undefined,
-  distDir: path.join(root, 'dist'),
-  adminPassword,
-  sessionSecret,
-  secureCookies: isProd,
-  mailer: createMailer(),
-  siteUrl: process.env.SITE_URL || '',
-  trustProxy: process.env.TRUST_PROXY === undefined ? 1 : Number(process.env.TRUST_PROXY),
-});
+let app;
+try {
+  ({ app } = await createApp({
+    dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
+    databaseUrl: process.env.DATABASE_URL || undefined,
+    databaseToken: process.env.DATABASE_AUTH_TOKEN || undefined,
+    distDir: path.join(root, 'dist'),
+    adminPassword,
+    sessionSecret,
+    secureCookies: isProd,
+    mailer: createMailer(),
+    siteUrl: process.env.SITE_URL || '',
+    trustProxy: process.env.TRUST_PROXY === undefined ? 1 : Number(process.env.TRUST_PROXY),
+  }));
+} catch (err) {
+  console.error(`Couldn't open the database${process.env.DATABASE_URL ? ` at ${process.env.DATABASE_URL}` : ''}: ${err.message}`);
+  console.error('Check DATABASE_URL and DATABASE_AUTH_TOKEN (see README → Go live).');
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT) || 3001;
 const server = app.listen(port, () => console.log(`The Sweet Sin API listening on http://localhost:${port}`
