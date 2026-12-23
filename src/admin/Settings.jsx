@@ -62,8 +62,8 @@ export default function Settings({ call }) {
         <fieldset>
           <legend>Order alerts</legend>
           {!f.email_configured && (
-            <p className="adm-callout">Email sending isn't set up on the server yet, so alerts can't go out. Add the SMTP settings to the
-              server's <code>.env</code> file (the README explains how), then restart it.</p>
+            <p className="adm-callout">Email sending isn't set up on the server yet, so alerts can't go out. Add an email account
+              (Gmail or Brevo) to the server's settings, then restart it. The README's "Order alert emails" section explains how.</p>
           )}
           {f.email_configured && (
             <p className="field-hint adm-accounts">

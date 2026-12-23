@@ -294,6 +294,29 @@ test('the real mailer falls back to the backup account when the main one is down
   backup.srv.close();
 });
 
+test('Brevo (email over HTTPS, for hosts that block SMTP) sends the alert', async () => {
+  const http = await import('node:http');
+  const got = [];
+  let status = 201;
+  const api = http.createServer((rq, rs) => {
+    let body = '';
+    rq.on('data', (c) => { body += c; });
+    rq.on('end', () => { got.push({ key: rq.headers['api-key'], body: JSON.parse(body) }); rs.writeHead(status, { 'content-type': 'application/json' }); rs.end(status === 201 ? '{}' : '{"message":"Key not found"}'); });
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  const m = createMailer({ BREVO_API_KEY: 'k-123', BREVO_FROM: 'The Sweet Sin <shop@example.com>', BREVO_API_URL: `http://127.0.0.1:${api.address().port}/` });
+  assert.deepEqual(m.accounts, ['brevo: shop@example.com']);
+  assert.equal(await m.send({ to: 'a@example.com, b@example.com', replyTo: 'c@example.com', subject: 'New order', text: 't', html: '<p>h</p>' }), 'brevo: shop@example.com');
+  assert.equal(got[0].key, 'k-123');
+  assert.deepEqual(got[0].body.sender, { name: 'The Sweet Sin', email: 'shop@example.com' });
+  assert.deepEqual(got[0].body.to, [{ email: 'a@example.com' }, { email: 'b@example.com' }]);
+  assert.deepEqual(got[0].body.replyTo, { email: 'c@example.com' });
+  assert.equal(got[0].body.htmlContent, '<p>h</p>');
+  status = 401;
+  await assert.rejects(m.send({ to: 'a@example.com', subject: 's', text: 't' }), /401: Key not found/);
+  api.close();
+});
+
 test('the currency defaults to NPR and can be changed in admin', async () => {
   const settings = (await req('/api/admin/settings', { auth: true })).body;
   assert.equal(settings.currency, 'NPR');

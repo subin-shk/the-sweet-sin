@@ -7,6 +7,10 @@ import nodemailer from 'nodemailer';
  * and SMTP3_* (backups). Each needs at least *_HOST; *_PORT, *_USER, *_PASS and
  * *_FROM are optional. An email goes through the first account that accepts it.
  * With no account set up, email is simply switched off (orders still work).
+ *
+ * BREVO_API_KEY adds one more account that sends over HTTPS instead of SMTP. Use
+ * it on hosting that blocks SMTP (Render's free plan does). BREVO_FROM sets the
+ * sender, e.g. "The Sweet Sin <you@gmail.com>" (an address verified in Brevo).
  */
 const PREFIXES = [['SMTP_', 'main'], ['SMTP2_', 'backup'], ['SMTP3_', 'backup 2']];
 
@@ -31,7 +35,41 @@ function readAccounts(env) {
       }),
     });
   }
+  if (env.BREVO_API_KEY) {
+    const from = parseAddress(env.BREVO_FROM || env.SMTP_FROM || '');
+    if (!from.email) console.warn('[email] BREVO_API_KEY is set but BREVO_FROM is not; skipping Brevo.');
+    else accounts.push({ name: 'brevo', label: `brevo: ${from.email}`, from: env.BREVO_FROM || env.SMTP_FROM,
+      transport: brevoTransport(env.BREVO_API_KEY, from, env.BREVO_API_URL) });
+  }
   return accounts;
+}
+
+/** "The Sweet Sin <a@b.com>" -> { name: 'The Sweet Sin', email: 'a@b.com' } */
+function parseAddress(s) {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(s);
+  return m ? { name: m[1].trim() || undefined, email: m[2].trim() } : { email: s.trim() };
+}
+
+/** Same sendMail() shape as nodemailer, but over Brevo's HTTPS API. */
+function brevoTransport(apiKey, sender, url = 'https://api.brevo.com/v3/smtp/email') {
+  return {
+    async sendMail(mail) {
+      const to = String(mail.to).split(/\s*,\s*/).filter(Boolean).map((email) => ({ email }));
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          sender, to, subject: mail.subject, textContent: mail.text, htmlContent: mail.html,
+          ...(mail.replyTo ? { replyTo: { email: mail.replyTo } } : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        const detail = await res.json().then((j) => j.message, () => '').catch(() => '');
+        throw new Error(`Brevo said ${res.status}${detail ? `: ${detail}` : ''}`);
+      }
+    },
+  };
 }
 
 export function createMailer(env = process.env) {

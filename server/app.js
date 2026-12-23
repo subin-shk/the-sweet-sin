@@ -320,7 +320,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   /* settings */
   admin.get('/settings', async (req, res) => res.json(await adminSettings()));
   admin.post('/settings/test-email', async (req, res) => {
-    if (!mailer.configured) return res.status(409).json({ error: 'Email sending is not set up on the server yet (see SMTP settings in the README).' });
+    if (!mailer.configured) return res.status(409).json({ error: 'Email sending is not set up on the server yet (see "Order alert emails" in the README).' });
     const to = emailList((await getSettings()).notify_email);
     if (!to.length) return res.status(422).json({ error: 'Save an alert email address first.' });
     // Each account sends its own test, so a broken backup shows up now rather than on the day it's needed.
