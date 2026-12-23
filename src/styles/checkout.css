@@ -1,0 +1,49 @@
+/* Additions for the React build: menu states, sold out, checkout form, confirmation. */
+
+.menu-state{padding:2rem 0 3rem;font-family:var(--serif);font-style:italic;font-size:1.4rem;color:var(--cocoa-2);display:grid;gap:1rem;justify-items:start}
+.add-btn[disabled]{border-color:var(--line-strong);color:var(--muted);cursor:not-allowed;background:transparent}
+.btn[disabled]{pointer-events:none}
+
+.drawer-head{gap:.8rem}
+.drawer-head h2{flex:1}
+.drawer-body .line-item .ph{width:64px;height:64px;border-radius:50%}
+.qty button[disabled]{opacity:.35;cursor:not-allowed}
+
+/* Checkout form */
+.checkout{display:flex;flex-direction:column;flex:1;min-height:0}
+.checkout .drawer-body{padding-top:1.2rem;padding-bottom:1.4rem}
+.checkout-summary{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1.4rem}
+.checkout-summary span{font-size:.8rem;background:var(--blush-soft);color:var(--cocoa-2);padding:.3rem .7rem;border-radius:999px}
+.field{display:grid;gap:.35rem;margin:0 0 1.1rem;border:0;padding:0;min-width:0}
+.field label,.field legend{font-size:.78rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cocoa-2);padding:0}
+.field .optional{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:.3rem}
+.field input,.field textarea,.field select{
+  width:100%;font:inherit;font-size:1rem;color:var(--cocoa);background:var(--cream);
+  border:1px solid var(--line-strong);border-radius:var(--radius);padding:.7rem .85rem;min-height:46px;
+  transition:border-color .25s, box-shadow .25s;
+}
+.field textarea{resize:vertical;min-height:64px;line-height:1.5}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.field.has-error input,.field.has-error textarea{border-color:#A2302F}
+.field-error{font-size:.8rem;color:#A2302F}
+.field-hint{font-size:.8rem;color:var(--muted);line-height:1.5}
+.choice-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.35rem}
+.choice-opt{
+  display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:46px;border:1px solid var(--line-strong);
+  border-radius:999px;cursor:pointer;font-size:.92rem;font-weight:500;text-transform:none;letter-spacing:0;color:var(--cocoa);
+  transition:background .25s, border-color .25s, color .25s;
+}
+.choice-opt input{position:absolute;opacity:0;pointer-events:none}
+.choice-opt.on{background:var(--burgundy);border-color:var(--burgundy);color:var(--paper)}
+.choice-opt:has(input:focus-visible){outline:2px solid var(--burgundy);outline-offset:3px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* Confirmation */
+.confirm{padding:1.6rem 0}
+.confirm-kicker{font-family:var(--serif);font-style:italic;font-size:1.6rem;color:var(--burgundy);margin-bottom:.3rem}
+.confirm-code{font-size:.82rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:1.2rem}
+.confirm-code strong{color:var(--cocoa);font-size:1rem;letter-spacing:.1em}
+.confirm > p{color:var(--cocoa-2);margin-bottom:1rem}
+.confirm-items{list-style:none;margin:1.2rem 0 1rem;padding:0;border-top:1px solid var(--line)}
+.confirm-items li{display:flex;justify-content:space-between;gap:1rem;padding:.7rem 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.confirm .summary{margin:1rem 0}

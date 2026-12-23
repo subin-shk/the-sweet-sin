@@ -1,0 +1,58 @@
+# The Sweet Sin
+
+Online bakery storefront with ordering and an admin dashboard.
+
+- **Shop** (`/`): the menu, a basket ("your box"), and checkout. Customers give their name, phone, pickup or delivery, and a date. There is no online payment: you call to confirm, and they pay on pickup or delivery.
+- **Admin** (`/admin`): sign in with the admin password to:
+  - see new orders and move them through *New → Confirmed → Ready → Completed* (or *Cancelled*), set the final total, and keep private notes
+  - add, edit, reorder, hide or delete menu items, upload photos, set prices, tags, and mark items sold out
+  - change contact details (Instagram, WhatsApp, email), currency, the delivery note, and pause ordering
+
+Built with React + Vite (frontend), Express (API), and SQLite (database).
+
+## Run it locally
+
+Needs Node.js 22.9 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+- Shop: http://localhost:5173
+- Admin: http://localhost:5173/admin (password `sweetsin` in development, unless you set one in `.env`)
+
+## Go live
+
+1. Copy `.env.example` to `.env` and set:
+   - `ADMIN_PASSWORD`: a long password only you know
+   - `SESSION_SECRET`: a long random string
+   - `DATA_DIR`: where the database and uploaded photos are kept. **This must be on a persistent disk**, or orders and photos disappear when the server restarts.
+2. Build and start:
+
+   ```bash
+   npm install --include=dev   # the build tools are dev dependencies
+   npm run build
+   NODE_ENV=production npm start
+   ```
+
+The server listens on `PORT` (default 3001) and serves both the shop and the API. It works on any host that runs a Node server with a persistent disk: a VPS, Render (with a disk), Railway (with a volume), Fly.io (with a volume).
+
+Back up the `DATA_DIR` folder. It holds everything: `sweet-sin.db` (menu, orders, settings) and `uploads/` (photos).
+
+## Project layout
+
+```
+server/        Express API, SQLite schema, starting menu (seed.js), admin auth
+src/site/      The shop (React)
+src/admin/     The admin dashboard (React, loaded only on /admin)
+src/styles/    site.css (the shop's design), checkout.css, admin.css
+public/images/ Photos bundled with the site
+tests/         API tests (npm test)
+```
+
+## Tests
+
+```bash
+npm test
+```

@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react';
+import { formatPrice, imageProps } from '../api.js';
+
+const SECTIONS = [['cookies', 'Cookies'], ['boxes', 'Boxes & bento']];
+const EMPTY = { name: '', description: '', section: 'cookies', price: '', tag: '', image: '', image_alt: '', available: true, visible: true };
+
+export default function Products({ call }) {
+  const [items, setItems] = useState([]);
+  const [currency, setCurrency] = useState('Rs.');
+  const [state, setState] = useState('loading');
+  const [editing, setEditing] = useState(null); // null | 'new' | product
+  const [msg, setMsg] = useState('');
+
+  const load = async () => {
+    try {
+      const [p, s] = await Promise.all([call('/api/admin/products'), call('/api/admin/settings')]);
+      setItems(p); setCurrency(s.currency); setState('ready');
+    } catch { setState('error'); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const flash = (m) => { setMsg(m); setTimeout(() => setMsg(''), 2500); };
+
+  const toggle = async (p, key) => {
+    try {
+      const updated = await call(`/api/admin/products/${p.id}`, { method: 'PUT', body: { [key]: !p[key] } });
+      setItems((xs) => xs.map((x) => (x.id === p.id ? updated : x)));
+    } catch (e) { flash(e.message); }
+  };
+
+  const move = async (section, index, dir) => {
+    const list = items.filter((x) => x.section === section);
+    const j = index + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[index], list[j]] = [list[j], list[index]];
+    const others = items.filter((x) => x.section !== section);
+    setItems([...others, ...list.map((x, i) => ({ ...x, sort: i }))].sort((a, b) => a.section.localeCompare(b.section) || a.sort - b.sort));
+    try { await call('/api/admin/products/reorder', { method: 'POST', body: { ids: list.map((x) => x.id) } }); }
+    catch (e) { flash(e.message); load(); }
+  };
+
+  const del = async (p) => {
+    if (!confirm(`Delete "${p.name}" from the menu? Past orders keep their details.`)) return;
+    try { await call(`/api/admin/products/${p.id}`, { method: 'DELETE' }); setItems((xs) => xs.filter((x) => x.id !== p.id)); flash(`Deleted ${p.name}`); }
+    catch (e) { flash(e.message); }
+  };
+
+  return (
+    <section>
+      <div className="adm-head">
+        <h1>Menu items</h1>
+        <button className="btn btn-primary adm-sm" type="button" onClick={() => setEditing('new')}>+ Add item</button>
+      </div>
+      <p className="adm-msg" role="status">{msg}</p>
+      {state === 'error' && <p className="adm-empty">Couldn't load the menu. <button className="adm-link" onClick={load}>Try again</button></p>}
+
+      {state === 'ready' && SECTIONS.map(([key, title]) => {
+        const list = items.filter((x) => x.section === key);
+        return (
+          <div key={key} className="adm-group">
+            <h2>{title} <span className="adm-muted">({list.length})</span></h2>
+            {!list.length && <p className="adm-empty">No items in this section yet.</p>}
+            <ul className="adm-products">
+              {list.map((p, i) => (
+                <li key={p.id} className={!p.visible ? 'is-hidden' : ''}>
+                  <div className="adm-thumb ph">{p.image && <img src={imageProps(p.image, 160, 200).src} alt="" loading="lazy" />}</div>
+                  <div className="adm-pinfo">
+                    <h3>{p.name} {p.tag && <span className="adm-tag">{p.tag}</span>}</h3>
+                    <p className="adm-price">{p.price != null ? formatPrice(p.price, currency) : <em>No price yet</em>}</p>
+                    <div className="adm-flags">
+                      <Switch on={p.available} onClick={() => toggle(p, 'available')} label={p.available ? 'In stock' : 'Sold out'} />
+                      <Switch on={p.visible} onClick={() => toggle(p, 'visible')} label={p.visible ? 'On menu' : 'Hidden'} />
+                    </div>
+                  </div>
+                  <div className="adm-pactions">
+                    <button type="button" className="adm-icon" onClick={() => move(key, i, -1)} disabled={i === 0} aria-label={`Move ${p.name} up`}>↑</button>
+                    <button type="button" className="adm-icon" onClick={() => move(key, i, 1)} disabled={i === list.length - 1} aria-label={`Move ${p.name} down`}>↓</button>
+                    <button type="button" className="btn btn-ghost adm-sm" onClick={() => setEditing(p)}>Edit</button>
+                    <button type="button" className="adm-link adm-danger" onClick={() => del(p)}>Delete</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+
+      {editing && (
+        <Editor call={call} item={editing === 'new' ? null : editing} currency={currency}
+          onClose={() => setEditing(null)}
+          onSaved={(saved, isNew) => {
+            setItems((xs) => (isNew ? [...xs, saved] : xs.map((x) => (x.id === saved.id ? saved : x)))
+              .sort((a, b) => a.section.localeCompare(b.section) || a.sort - b.sort));
+            setEditing(null);
+            flash(isNew ? `Added ${saved.name}` : `Saved ${saved.name}`);
+          }} />
+      )}
+    </section>
+  );
+}
+
+function Switch({ on, onClick, label }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className={`adm-switch ${on ? 'on' : ''}`} onClick={onClick}>
+      <span aria-hidden="true" />{label}
+    </button>
+  );
+}
+
+function Editor({ call, item, currency, onClose, onSaved }) {
+  const [f, setF] = useState(() => (item ? { ...item, price: item.price ?? '' } : EMPTY));
+  const [errors, setErrors] = useState({});
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null), dialogRef = useRef(null);
+
+  useEffect(() => {
+    const d = dialogRef.current;
+    d.showModal();
+    const cancel = (e) => { e.preventDefault(); onClose(); };
+    d.addEventListener('cancel', cancel);
+    return () => d.removeEventListener('cancel', cancel);
+  }, []);
+
+  const set = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((x) => ({ ...x, [k]: v })); setErrors((x) => ({ ...x, [k]: undefined })); };
+
+  async function uploadFile(file) {
+    if (!file) return;
+    setUploading(true); setMsg('');
+    try {
+      const form = new FormData(); form.append('image', file);
+      const { url } = await call('/api/admin/upload', { method: 'POST', form });
+      setF((x) => ({ ...x, image: url, image_alt: x.image_alt || x.name }));
+    } catch (e) { setMsg(e.message); }
+    finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
+  }
+
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setMsg('');
+    const body = { ...f, price: f.price === '' ? null : Number(f.price) };
+    try {
+      const saved = item
+        ? await call(`/api/admin/products/${item.id}`, { method: 'PUT', body })
+        : await call('/api/admin/products', { method: 'POST', body });
+      onSaved(saved, !item);
+    } catch (x) { setErrors(x.fields || {}); setMsg(x.message); setBusy(false); }
+  }
+
+  const preview = f.image ? imageProps(f.image, 400, 500).src : null;
+
+  return (
+    <dialog ref={dialogRef} className="adm-dialog" aria-labelledby="ed-title" onClick={(e) => e.target === dialogRef.current && onClose()}>
+      <form onSubmit={save} noValidate>
+        <div className="adm-dialog-head">
+          <h2 id="ed-title">{item ? `Edit ${item.name}` : 'New menu item'}</h2>
+          <button type="button" className="adm-icon" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+
+        <div className="adm-dialog-body">
+          <div className="adm-photo">
+            <div className={`adm-photo-frame ph ${preview ? '' : 'is-failed'}`} data-label="">
+              {preview && <img src={preview} alt="" />}
+            </div>
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => uploadFile(e.target.files[0])} />
+            <button type="button" className="btn btn-ghost adm-sm" onClick={() => fileRef.current.click()} disabled={uploading}>
+              {uploading ? 'Uploading…' : f.image ? 'Replace photo' : 'Upload photo'}
+            </button>
+            {f.image && <button type="button" className="adm-link" onClick={() => setF((x) => ({ ...x, image: '' }))}>Remove photo</button>}
+            <p className="field-hint">JPG, PNG or WebP, up to 8 MB. Portrait (4:5) photos fit the cards best.</p>
+            {errors.image && <p className="field-error">{errors.image}</p>}
+          </div>
+
+          <div className="adm-fields">
+            <Field label="Name" error={errors.name}><input value={f.name} onChange={set('name')} maxLength={80} required autoFocus /></Field>
+            <Field label="Description"><textarea value={f.description} onChange={set('description')} rows={3} maxLength={400} /></Field>
+            <div className="adm-row">
+              <Field label={`Price (${currency})`} error={errors.price} hint="Leave empty to show “Price coming soon”.">
+                <input type="number" min="0" step="any" inputMode="decimal" value={f.price} onChange={set('price')} />
+              </Field>
+              <Field label="Section">
+                <select value={f.section} onChange={set('section')}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </Field>
+            </div>
+            <div className="adm-row">
+              <Field label="Tag" hint="Optional, e.g. New, Signature."><input value={f.tag} onChange={set('tag')} maxLength={24} /></Field>
+              <Field label="Photo description" hint="For screen readers."><input value={f.image_alt} onChange={set('image_alt')} maxLength={200} /></Field>
+            </div>
+            <div className="adm-checks">
+              <label><input type="checkbox" checked={f.available} onChange={set('available')} /> In stock</label>
+              <label><input type="checkbox" checked={f.visible} onChange={set('visible')} /> Show on the menu</label>
+            </div>
+          </div>
+        </div>
+
+        <div className="adm-dialog-foot">
+          <p className="adm-error" role="alert">{msg}</p>
+          <button type="button" className="btn btn-ghost adm-sm" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-primary adm-sm" disabled={busy || uploading}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add to menu'}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function Field({ label, error, hint, children }) {
+  return (
+    <label className={`field ${error ? 'has-error' : ''}`}>
+      <span>{label}</span>
+      {children}
+      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
