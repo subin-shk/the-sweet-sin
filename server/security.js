@@ -66,17 +66,10 @@ export function sameOriginWrites(req, res, next) {
 }
 
 /** Checks the first bytes of an uploaded file really are a JPEG, PNG or WebP. */
-export async function looksLikeImage(file, mimetype) {
-  const fh = await fs.promises.open(file, 'r');
-  try {
-    const { buffer, bytesRead } = await fh.read(Buffer.alloc(12), 0, 12, 0);
-    if (bytesRead < 12) return false;
-    const b = buffer;
-    if (mimetype === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-    if (mimetype === 'image/png') return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    if (mimetype === 'image/webp') return b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
-    return false;
-  } finally {
-    await fh.close();
-  }
+export function isRealImage(b, mimetype) {
+  if (!b || b.length < 12) return false;
+  if (mimetype === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (mimetype === 'image/png') return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimetype === 'image/webp') return b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+  return false;
 }

@@ -25,8 +25,10 @@ if (isProd && (adminPassword.length < 12 || sessionSecret.length < 32)) {
   process.exit(1);
 }
 
-const { app } = createApp({
+const { app } = await createApp({
   dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
+  databaseUrl: process.env.DATABASE_URL || undefined,
+  databaseToken: process.env.DATABASE_AUTH_TOKEN || undefined,
   distDir: path.join(root, 'dist'),
   adminPassword,
   sessionSecret,
@@ -37,4 +39,8 @@ const { app } = createApp({
 });
 
 const port = Number(process.env.PORT) || 3001;
-app.listen(port, () => console.log(`The Sweet Sin API listening on http://localhost:${port}`));
+const server = app.listen(port, () => console.log(`The Sweet Sin API listening on http://localhost:${port}`
+  + (process.env.DATABASE_URL ? ' (hosted database)' : ' (local database file)')));
+// Hosting proxies reuse idle connections; outlast them so a reused one is never already closed (random 502s).
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;

@@ -10,6 +10,9 @@ import { openDb } from '../server/db.js';
 
 let server, db, app, base, dataDir, cookie = '';
 
+// Windows can hold a just-closed database file for a moment; temp dirs are best-effort.
+const removeDir = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} };
+
 // Stands in for the SMTP server: records what would have been sent.
 const mailer = { configured: true, accounts: ['main: shop@example.com'], fail: 0, sent: [],
   // fail = how many upcoming sends should fail (Infinity = all).
@@ -34,13 +37,14 @@ const order = (over = {}) => ({
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-test-'));
-  ({ app, db } = createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100,
+  ({ app, db } = await createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100,
     alertRetryDelays: [20, 20] }));
   server = app.listen(0);
+  server.keepAliveTimeout = 65_000; // as in index.js
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { server.close(); db.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+after(() => { server.close(); db.close(); removeDir(dataDir); });
 
 test('menu is seeded with all ten items and public settings', async () => {
   const { status, body } = await req('/api/menu');
@@ -139,7 +143,7 @@ test('admin can add, upload a photo for, edit, hide and delete an item', async (
 
   assert.equal((await req(`/api/admin/products/${add.body.id}`, { method: 'DELETE', auth: true })).status, 200);
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(fs.existsSync(path.join(dataDir, 'uploads', path.basename(up.body.url))), false, 'orphaned upload is cleaned up');
+  assert.equal((await fetch(base + up.body.url)).status, 404, 'orphaned upload is cleaned up');
 });
 
 test('product images must be uploads or https links', async () => {
@@ -298,20 +302,36 @@ test('the currency defaults to NPR and can be changed in admin', async () => {
   await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...settings, currency: 'NPR' } });
 });
 
-test('shops on the old "Rs." default move to NPR once, then keep what admin sets', () => {
+test('shops on the old "Rs." default move to NPR once, then keep what admin sets', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-cur-'));
-  let d = openDb(dir);
-  d.prepare("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'").run();
-  d.prepare("DELETE FROM settings WHERE key = 'currency_npr_default'").run(); // as before this change
+  const currency = async (d) => (await d.get("SELECT value FROM settings WHERE key = 'currency'")).value;
+  let d = await openDb({ dataDir: dir });
+  await d.run("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'");
+  await d.run("DELETE FROM settings WHERE key = 'currency_npr_default'"); // as before this change
   d.close();
-  d = openDb(dir);
-  assert.equal(d.prepare("SELECT value FROM settings WHERE key = 'currency'").get().value, 'NPR');
-  d.prepare("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'").run(); // owner picks Rs. in admin
+  d = await openDb({ dataDir: dir });
+  assert.equal(await currency(d), 'NPR');
+  await d.run("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'"); // owner picks Rs. in admin
   d.close();
-  d = openDb(dir);
-  assert.equal(d.prepare("SELECT value FROM settings WHERE key = 'currency'").get().value, 'Rs.');
+  d = await openDb({ dataDir: dir });
+  assert.equal(await currency(d), 'Rs.');
   d.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeDir(dir);
+});
+
+test('photos from the old uploads folder move into the database', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-img-'));
+  fs.mkdirSync(path.join(dir, 'uploads'));
+  fs.writeFileSync(path.join(dir, 'uploads', 'aaaaaaaaaaaaaaaaaaaaaaaa.jpg'), Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]));
+  const d = await openDb({ dataDir: dir });
+  const row = await d.get('SELECT type, length(data) n FROM images WHERE name = ?', ['aaaaaaaaaaaaaaaaaaaaaaaa.jpg']);
+  assert.deepEqual(row, { type: 'image/jpeg', n: 6 });
+  d.close();
+  removeDir(dir);
+});
+
+test('health check for uptime monitors', async () => {
+  assert.deepEqual((await req('/api/health')).body, { ok: true });
 });
 
 /* ---------------- security ---------------- */
@@ -344,13 +364,13 @@ test('other websites cannot post to the API', async () => {
 });
 
 test('a file pretending to be a photo is rejected and removed', async () => {
-  const before = fs.readdirSync(path.join(dataDir, 'uploads')).length;
+  const count = async () => (await db.get('SELECT COUNT(*) n FROM images')).n;
+  const before = await count();
   const form = new FormData();
   form.append('image', new Blob(['<html><script>alert(1)</script></html>'], { type: 'image/png' }), 'evil.png');
   const r = await req('/api/admin/upload', { method: 'POST', auth: true, form });
   assert.equal(r.status, 415);
-  await new Promise((res) => setTimeout(res, 50));
-  assert.equal(fs.readdirSync(path.join(dataDir, 'uploads')).length, before);
+  assert.equal(await count(), before);
 });
 
 test('a malformed session cookie is just "signed out", not an error', async () => {
@@ -374,7 +394,7 @@ test('"sign out on all devices" ends every session', async () => {
 test('changing the admin password signs everyone out; https uses a __Host- cookie', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-pw-'));
   const start = async (password) => {
-    const made = createApp({ dataDir: dir, adminPassword: password, sessionSecret: 'y'.repeat(32), secureCookies: true });
+    const made = await createApp({ dataDir: dir, adminPassword: password, sessionSecret: 'y'.repeat(32), secureCookies: true });
     const s = made.app.listen(0);
     await new Promise((r) => s.once('listening', r));
     return { ...made, s, url: `http://127.0.0.1:${s.address().port}` };
@@ -394,7 +414,7 @@ test('changing the admin password signs everyone out; https uses a __Host- cooki
   const b = await start('second-password-456');
   assert.equal((await fetch(b.url + '/api/admin/orders', { headers: { Cookie: c } })).status, 401);
   b.s.close(); b.db.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeDir(dir);
 });
 
 test('orders need 2 days notice by default, and admin can change it', async () => {
