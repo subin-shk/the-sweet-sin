@@ -17,7 +17,8 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
  * Builds the Express app. Kept separate from index.js so tests can start it on
  * a throwaway data directory.
  */
-export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8 }) {
+export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8,
+  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000] }) {
   const db = openDb(dataDir);
   const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -45,19 +46,28 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     return out;
   };
   // Admin also sees where alerts go, and whether the server can send email at all.
-  const adminSettings = () => ({ ...publicSettings(), notify_email: getSettings().notify_email ?? '', email_configured: !!mailer.configured });
+  const adminSettings = () => ({ ...publicSettings(), notify_email: getSettings().notify_email ?? '',
+    email_configured: !!mailer.configured, email_accounts: mailer.accounts || [] });
   const emailList = (v) => str(v, 300).split(/[,;\s]+/).filter(Boolean);
   const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
   const adminUrl = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin#orders` : '';
 
-  // Fire-and-forget: a failed email never blocks or undoes an order.
-  function sendOrderAlert(order) {
+  // Fire-and-forget: a failed email never blocks or undoes an order. The mailer
+  // already falls back across accounts; if every account fails, try again later.
+  // Resolves true once sent, false if it gave up (or alerts are off).
+  function sendOrderAlert(order, attempt = 0) {
     const to = emailList(getSettings().notify_email);
     if (!mailer.configured || !to.length) return Promise.resolve(false);
     const mail = orderEmail(order, { currency: getSettings().currency, adminUrl });
     return mailer.send({ to: to.join(', '), replyTo: order.email || undefined, ...mail })
       .then(() => true)
-      .catch((err) => { console.error(`Order alert for ${order.code} could not be sent:`, err.message); return false; });
+      .catch((err) => {
+        const delay = alertRetryDelays[attempt];
+        console.error(`[email] Order alert for ${order.code} failed on every account: ${err.message}`
+          + (delay != null ? ` Retrying in ${Math.round(delay / 1000)}s.` : ' Giving up; the order is waiting in admin.'));
+        if (delay == null) return false;
+        return new Promise((resolve) => setTimeout(resolve, delay).unref?.()).then(() => sendOrderAlert(order, attempt + 1));
+      });
   }
   const rowToProduct = (r) => ({
     id: r.id, name: r.name, description: r.description, section: r.section, price: r.price,
@@ -285,15 +295,13 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     if (!mailer.configured) return res.status(409).json({ error: 'Email sending is not set up on the server yet (see SMTP settings in the README).' });
     const to = emailList(getSettings().notify_email);
     if (!to.length) return res.status(422).json({ error: 'Save an alert email address first.' });
-    try {
-      await mailer.send({ to: to.join(', '), subject: 'Test alert from The Sweet Sin',
-        text: 'This is a test. New orders will be emailed to this address.',
-        html: '<p style="font-family:Georgia,serif;font-size:18px">This is a test. New orders will be emailed to this address.</p>' });
-      res.json({ ok: true, to });
-    } catch (err) {
-      console.error('Test email failed:', err.message);
-      res.status(502).json({ error: `The email server refused: ${err.message}` });
-    }
+    // Each account sends its own test, so a broken backup shows up now rather than on the day it's needed.
+    const results = await mailer.sendEach({ to: to.join(', '), subject: 'Test alert from The Sweet Sin',
+      text: 'This is a test. New orders will be emailed to this address.',
+      html: '<p style="font-family:Georgia,serif;font-size:18px">This is a test. New orders will be emailed to this address.</p>' });
+    results.filter((r) => !r.ok).forEach((r) => console.error(`[email] Test via ${r.account} failed: ${r.error}`));
+    const ok = results.some((r) => r.ok);
+    res.status(ok ? 200 : 502).json({ ok, to, results, ...(ok ? {} : { error: 'No account could send the test email.' }) });
   });
   admin.put('/settings', (req, res) => {
     const b = req.body ?? {};

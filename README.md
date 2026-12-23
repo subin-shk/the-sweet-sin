@@ -46,7 +46,9 @@ New orders can be emailed to you the moment they're placed. The server needs an 
 2. Restart the server.
 3. In `/admin` → **Settings** → **Order alerts**, enter the address that should receive orders, save, and press **Send test email**.
 
-If sending ever fails, the order still goes through and is waiting in admin; the error is written to the server log.
+**Backup account (recommended).** Add a second account as `SMTP2_*` (and optionally a third as `SMTP3_*`). Every alert goes through the main account; if that fails, the backup sends it instead. Use a different provider for the backup, so one outage can't stop both. Brevo's free plan is a good choice: sign up at brevo.com, open *SMTP & API → SMTP keys*, and use `smtp-relay.brevo.com`, port `587`, your Brevo login and the SMTP key.
+
+If every account fails, the server tries again after 1, 5 and 15 minutes. Either way the order is saved and waiting in admin, and errors are written to the server log. **Send test email** in admin tests each account separately, so you'll know the backup works before you need it.
 
 The server listens on `PORT` (default 3001) and serves both the shop and the API. It works on any host that runs a Node server with a persistent disk: a VPS, Render (with a disk), Railway (with a volume), Fly.io (with a volume).
 

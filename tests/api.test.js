@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 import { createApp } from '../server/app.js';
+import { createMailer } from '../server/mailer.js';
 
 let server, db, app, base, dataDir, cookie = '';
 
 // Stands in for the SMTP server: records what would have been sent.
-const mailer = { configured: true, fail: false, sent: [],
-  async send(m) { if (this.fail) throw new Error('SMTP down'); this.sent.push(m); } };
+const mailer = { configured: true, accounts: ['main: shop@example.com'], fail: 0, sent: [],
+  // fail = how many upcoming sends should fail (Infinity = all).
+  async send(m) { if (this.fail > 0) { this.fail--; throw new Error('SMTP down'); } this.sent.push(m); return this.accounts[0]; },
+  async sendEach(m) {
+    try { await this.send(m); return [{ account: this.accounts[0], ok: true }]; }
+    catch (e) { return [{ account: this.accounts[0], ok: false, error: e.message }]; }
+  } };
 
 const tomorrow = () => { const d = new Date(Date.now() + 86400000); return d.toISOString().slice(0, 10); };
 const req = async (p, { method = 'GET', body, auth = false, form } = {}) => {
@@ -26,7 +33,8 @@ const order = (over = {}) => ({
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-test-'));
-  ({ app, db } = createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100 }));
+  ({ app, db } = createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100,
+    alertRetryDelays: [20, 20] }));
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -207,15 +215,76 @@ test('new orders are emailed to the alert address', async () => {
   assert.match(m.html, /&lt;script&gt;x&lt;\/script&gt; Happy birthday/);
 });
 
-test('a failing email never blocks an order', async () => {
-  mailer.fail = true;
+test('a failing email never blocks an order, and is retried', async () => {
+  mailer.sent.length = 0;
+  mailer.fail = 2; // fails now and on the first retry, then works
   const r = await req('/api/orders', { method: 'POST', body: order() });
   assert.equal(r.status, 201);
-  assert.equal(await app.locals.lastAlert, false);
+  assert.equal(await app.locals.lastAlert, true, 'sent on the second retry');
+  assert.equal(mailer.sent.length, 1);
+
+  mailer.fail = Infinity;
+  assert.equal((await req('/api/orders', { method: 'POST', body: order() })).status, 201);
+  assert.equal(await app.locals.lastAlert, false, 'gives up after the last retry');
+
   const t = await req('/api/admin/settings/test-email', { method: 'POST', auth: true });
   assert.equal(t.status, 502);
-  mailer.fail = false;
+  assert.equal(t.body.results[0].ok, false);
+  mailer.fail = 0;
   const ok = await req('/api/admin/settings/test-email', { method: 'POST', auth: true });
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.body.to, ['owner@example.com', 'helper@example.com']);
+  assert.deepEqual((await req('/api/admin/settings', { auth: true })).body.email_accounts, ['main: shop@example.com']);
+});
+
+/** A bare-bones SMTP server that accepts every message, to test the real mailer. */
+function fakeSmtp() {
+  const received = [];
+  const srv = net.createServer((sock) => {
+    let data = false, buf = '';
+    sock.write('220 fake ESMTP\r\n');
+    sock.on('data', (chunk) => {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf('\r\n')) > -1) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) {
+          if (line === '.') { data = false; sock.write('250 queued\r\n'); } else received.at(-1).push(line);
+          continue;
+        }
+        const cmd = line.slice(0, 4).toUpperCase();
+        if (cmd === 'EHLO' || cmd === 'HELO') sock.write('250 fake\r\n');
+        else if (cmd === 'DATA') { data = true; received.push([]); sock.write('354 go\r\n'); }
+        else if (cmd === 'QUIT') { sock.write('221 bye\r\n'); sock.end(); }
+        else sock.write('250 ok\r\n');
+      }
+    });
+  });
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port, received })));
+}
+
+test('the real mailer falls back to the backup account when the main one is down', async () => {
+  const backup = await fakeSmtp();
+  const dead = net.createServer(); // grab a free port, then close it so nothing listens there
+  await new Promise((r) => dead.listen(0, '127.0.0.1', r));
+  const deadPort = dead.address().port;
+  await new Promise((r) => dead.close(r));
+
+  const m = createMailer({
+    SMTP_HOST: '127.0.0.1', SMTP_PORT: String(deadPort), SMTP_FROM: 'main@example.com',
+    SMTP2_HOST: '127.0.0.1', SMTP2_PORT: String(backup.port), SMTP2_FROM: 'backup@example.com',
+    SMTP3_HOST: '127.0.0.1', SMTP3_USER: 'nopass@example.com', // no password: skipped
+  });
+  assert.equal(m.accounts.length, 2);
+  const used = await m.send({ to: 'owner@example.com', subject: 'Fallback check', text: 'hello' });
+  assert.match(used, /^backup/);
+  assert.equal(backup.received.length, 1);
+  assert.ok(backup.received[0].some((l) => l.includes('Fallback check')));
+
+  const each = await m.sendEach({ to: 'owner@example.com', subject: 'Each', text: 'hi' });
+  assert.deepEqual(each.map((r) => r.ok), [false, true]);
+
+  const off = createMailer({});
+  assert.equal(off.configured, false);
+  backup.srv.close();
 });

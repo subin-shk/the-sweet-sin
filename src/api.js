@@ -10,7 +10,7 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   try { res = await fetch(path, init); }
   catch { throw Object.assign(new Error("We couldn't reach the bakery. Check your connection and try again."), { fields: {} }); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, fields: data.fields || {} });
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, fields: data.fields || {}, data });
   return data;
 }
 

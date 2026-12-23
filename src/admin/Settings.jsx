@@ -5,6 +5,7 @@ export default function Settings({ call }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [testMsg, setTestMsg] = useState('');
+  const [testResults, setTestResults] = useState([]);
   const [testing, setTesting] = useState(false);
   const [savedAlert, setSavedAlert] = useState('');
 
@@ -24,9 +25,13 @@ export default function Settings({ call }) {
   }
 
   async function sendTest() {
-    setTesting(true); setTestMsg('');
-    try { const r = await call('/api/admin/settings/test-email', { method: 'POST' }); setTestMsg(`Sent to ${r.to.join(', ')}. Check the inbox (and spam).`); }
-    catch (x) { setTestMsg(x.message); }
+    setTesting(true); setTestMsg(''); setTestResults([]);
+    try {
+      const r = await call('/api/admin/settings/test-email', { method: 'POST' });
+      setTestResults(r.results);
+      const n = r.results.filter((x) => x.ok).length;
+      setTestMsg(`Sent ${n === 1 ? 'a test' : `${n} tests`} to ${r.to.join(', ')}. Check the inbox (and spam).`);
+    } catch (x) { setTestResults(x.data?.results || []); setTestMsg(x.message); }
     finally { setTesting(false); }
   }
 
@@ -50,6 +55,14 @@ export default function Settings({ call }) {
             <p className="adm-callout">Email sending isn't set up on the server yet, so alerts can't go out. Add the SMTP settings to the
               server's <code>.env</code> file (the README explains how), then restart it.</p>
           )}
+          {f.email_configured && (
+            <p className="field-hint adm-accounts">
+              Sending from {f.email_accounts.length === 1 ? 'one account' : `${f.email_accounts.length} accounts, in this order`}:{' '}
+              {f.email_accounts.join(' → ')}.
+              {f.email_accounts.length === 1 && ' Add a backup account in .env so alerts still go out if this one fails.'}
+              {' '}If every account fails, the server tries again after 1, 5 and 15 minutes.
+            </p>
+          )}
           <label className="field"><span>Email new orders to</span>
             <input value={f.notify_email} onChange={set('notify_email')} placeholder="you@example.com" maxLength={300} inputMode="email" />
             <span className="field-hint">Every new order is emailed here as soon as it's placed. Separate several addresses with commas. Leave empty to turn alerts off.</span></label>
@@ -60,6 +73,15 @@ export default function Settings({ call }) {
             </button>
             <p className="adm-msg" role="status">{testMsg || (savedAlert !== f.notify_email ? 'Save first, then send a test.' : '')}</p>
           </div>
+          {testResults.length > 0 && (
+            <ul className="adm-results">
+              {testResults.map((r) => (
+                <li key={r.account} className={r.ok ? 'ok' : 'bad'}>
+                  <b>{r.ok ? '✓' : '✕'}</b> {r.account}{r.ok ? ' sent the test' : ` failed: ${r.error}`}
+                </li>
+              ))}
+            </ul>
+          )}
         </fieldset>
         <fieldset>
           <legend>Contact details on the site</legend>

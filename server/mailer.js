@@ -1,24 +1,68 @@
 import nodemailer from 'nodemailer';
 
 /**
- * Outgoing email for new-order alerts. Reads SMTP_* from the environment; when
- * SMTP_HOST is missing, email is simply switched off (orders still work).
+ * Outgoing email for new-order alerts, with fallback.
+ *
+ * Accounts are read from the environment in order: SMTP_* (main), then SMTP2_*
+ * and SMTP3_* (backups). Each needs at least *_HOST; *_PORT, *_USER, *_PASS and
+ * *_FROM are optional. An email goes through the first account that accepts it.
+ * With no account set up, email is simply switched off (orders still work).
  */
-export function createMailer(env = process.env) {
-  if (!env.SMTP_HOST) return { configured: false, send: async () => { throw new Error('Email is not set up on the server.'); } };
+const PREFIXES = [['SMTP_', 'main'], ['SMTP2_', 'backup'], ['SMTP3_', 'backup 2']];
 
-  const port = Number(env.SMTP_PORT) || 587;
-  const transport = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port,
-    secure: port === 465,
-    auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
-  });
-  const from = env.SMTP_FROM || env.SMTP_USER;
+function readAccounts(env) {
+  const accounts = [];
+  for (const [prefix, name] of PREFIXES) {
+    const host = env[prefix + 'HOST'];
+    if (!host) continue;
+    const user = env[prefix + 'USER'];
+    const pass = env[prefix + 'PASS'];
+    if (user && !pass) { console.warn(`[email] ${name} account (${host}) has no password yet; skipping it.`); continue; }
+    const port = Number(env[prefix + 'PORT']) || 587;
+    accounts.push({
+      name,
+      label: `${name}: ${user || host}`,
+      from: env[prefix + 'FROM'] || user,
+      transport: nodemailer.createTransport({
+        host, port, secure: port === 465,
+        auth: user ? { user, pass } : undefined,
+        // Fail fast so the backup gets its turn quickly.
+        connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
+      }),
+    });
+  }
+  return accounts;
+}
+
+export function createMailer(env = process.env) {
+  const accounts = readAccounts(env);
+  if (!accounts.length) {
+    return { configured: false, accounts: [], send: async () => { throw new Error('Email is not set up on the server.'); } };
+  }
+
+  const via = (a, mail) => a.transport.sendMail({ ...mail, from: a.from }).then(() => a.label);
 
   return {
     configured: true,
-    send: ({ to, subject, text, html, replyTo }) => transport.sendMail({ from, to, subject, text, html, replyTo }),
+    accounts: accounts.map((a) => a.label),
+    /** Try each account in turn; resolves with the label of the one that worked. */
+    async send(mail) {
+      const failures = [];
+      for (const a of accounts) {
+        try { return await via(a, mail); }
+        catch (err) {
+          failures.push(`${a.label}: ${err.message}`);
+          console.error(`[email] ${a.label} failed, ${a === accounts.at(-1) ? 'no more accounts to try' : 'trying the next account'}: ${err.message}`);
+        }
+      }
+      throw new Error(failures.join(' | '));
+    },
+    /** Send through every account separately (for the admin "test" button). */
+    async sendEach(mail) {
+      return Promise.all(accounts.map((a) => via(a, mail)
+        .then(() => ({ account: a.label, ok: true }))
+        .catch((err) => ({ account: a.label, ok: false, error: err.message }))));
+    },
   };
 }
 

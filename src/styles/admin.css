@@ -153,3 +153,8 @@
 .adm-callout code{font-size:.85em;background:rgba(59,38,32,.07);padding:.05rem .3rem;border-radius:3px}
 .adm-test{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:-.2rem 0 1rem}
 .adm-test .adm-msg{margin:0}
+.adm-accounts{margin:-.1rem 0 .9rem}
+.adm-results{list-style:none;margin:-.4rem 0 1rem;padding:0;display:grid;gap:.3rem;font-size:.86rem}
+.adm-results li{padding:.45rem .7rem;border-radius:4px;overflow-wrap:anywhere}
+.adm-results li.ok{background:rgba(78,122,85,.1);color:#3A5E40}
+.adm-results li.bad{background:rgba(162,48,47,.08);color:#A2302F}
