@@ -12,7 +12,7 @@ const fmtPlaced = (ts) => new Date(ts.replace(' ', 'T') + 'Z').toLocaleString('e
 export default function Orders({ call, onNewCount }) {
   const [filter, setFilter] = useState('new');
   const [data, setData] = useState({ orders: [], counts: {} });
-  const [currency, setCurrency] = useState('Rs.');
+  const [currency, setCurrency] = useState('NPR');
   const [state, setState] = useState('loading');
 
   const load = useCallback(async () => {

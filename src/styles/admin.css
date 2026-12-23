@@ -158,3 +158,63 @@
 .adm-results li{padding:.45rem .7rem;border-radius:4px;overflow-wrap:anywhere}
 .adm-results li.ok{background:rgba(78,122,85,.1);color:#3A5E40}
 .adm-results li.bad{background:rgba(162,48,47,.08);color:#A2302F}
+
+/* =========================================================
+   Phones & small tablets
+   ========================================================= */
+.adm-lines li span:last-child{white-space:nowrap}
+.adm-filters::-webkit-scrollbar{display:none}
+
+@media (max-width:760px){
+  /* Compact header: brand + links on one row, full-width tabs below */
+  .adm-top-inner{display:grid;grid-template-columns:1fr auto;gap:.45rem 1rem;padding:.6rem 1rem .55rem}
+  .adm-top .wordmark b{font-size:.95rem}
+  .adm-top-actions{grid-row:1;grid-column:2;gap:.9rem;font-size:.84rem}
+  .adm-tabs{grid-row:2;grid-column:1 / -1;order:0;display:grid;grid-template-columns:repeat(3,1fr);gap:.25rem;overflow:visible}
+  .adm-tabs button{justify-content:center;padding:.55rem .4rem;min-height:42px}
+
+  .adm-main{padding:1.3rem 1rem 4rem}
+  .adm-head{margin-bottom:1rem}
+
+  /* Order filters scroll sideways instead of wrapping */
+  .adm-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -1rem 1.2rem;padding:0 1rem .2rem}
+  .adm-filters button{flex:none;min-height:40px}
+
+  /* Order card footer stacks: total, note, then a full-width Save */
+  .adm-order{padding:1rem 1rem .5rem}
+  .adm-order-foot{display:grid;grid-template-columns:1fr;gap:.7rem}
+  .adm-inline{width:auto}
+  .adm-order-foot .btn{justify-content:center;width:100%}
+  .adm-status select{min-height:40px}
+
+  /* Bigger tap targets */
+  .adm-icon{width:42px;height:42px}
+  .adm-switch{padding:.4rem .8rem .4rem .45rem;min-height:36px}
+  .adm-products li{padding:.8rem}
+  .adm-pactions{gap:.6rem}
+
+  /* 16px text stops iPhones zooming in when a field is tapped */
+  .field input,.field textarea,.field select,.adm-size-row input,.adm-status select{font-size:16px}
+}
+
+@media (max-width:560px){
+  /* The editor becomes a full-screen sheet */
+  .adm-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+  .adm-dialog form{height:100%;max-height:none}
+  .adm-dialog-head{padding:.9rem 1rem}
+  .adm-dialog-head h2{font-size:1.5rem}
+  .adm-dialog-body{flex:1;padding:1.1rem 1rem}
+  .adm-dialog-foot{padding:.8rem 1rem calc(.8rem + env(safe-area-inset-bottom));flex-wrap:wrap}
+  .adm-dialog-foot .adm-error{flex-basis:100%;order:-1}
+  .adm-dialog-foot .btn{flex:1;justify-content:center}
+  .adm-size-row{grid-template-columns:1fr 1fr 42px}
+
+  .adm-settings fieldset{padding:1rem .9rem .3rem}
+  .adm-save{flex-direction:column;align-items:stretch}
+  .adm-save .btn{justify-content:center}
+  .adm-test{flex-direction:column;align-items:stretch}
+  .adm-test .btn{justify-content:center}
+
+  .adm-login-card{padding:2rem 1.3rem}
+}
+.adm-lines li > span:first-child{flex:1;min-width:0}

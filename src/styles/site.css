@@ -437,6 +437,9 @@ section[id]{scroll-margin-top:70px}
   .wordmark b{font-size:1.1rem;letter-spacing:.18em;margin-right:-.18em}
   .wordmark span{font-size:.52rem;letter-spacing:.52em}
   .hero h1 .line{white-space:normal}
+  /* Phones: skip the big photo and badge so the menu is one scroll away */
+  .hero-visual{display:none}
+  .hero{padding-bottom:3rem}
   .hero-note{margin-top:2.2rem}
   .menu-grid{grid-template-columns:1fr;gap:3rem}
   .product:nth-child(n){margin-top:0}

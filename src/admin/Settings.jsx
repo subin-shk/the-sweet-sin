@@ -47,7 +47,8 @@ export default function Settings({ call }) {
           <label className="field"><span>Delivery note shown at checkout</span>
             <input value={f.delivery_note} onChange={set('delivery_note')} maxLength={300} /></label>
           <label className="field adm-narrow"><span>Currency</span>
-            <input value={f.currency} onChange={set('currency')} maxLength={8} placeholder="Rs." /></label>
+            <input value={f.currency} onChange={set('currency')} maxLength={8} placeholder="NPR" />
+            <span className="field-hint">Shown before every price, e.g. NPR or Rs.</span></label>
         </fieldset>
         <fieldset>
           <legend>Order alerts</legend>

@@ -77,6 +77,13 @@ export function openDb(dataDir) {
   else if (!cakesSeeded) insertSeed(SEED_PRODUCTS.filter((p) => p.section === 'cakes'));
   // Recorded once, so deleting the starter cakes later doesn't bring them back.
   db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('starter_cakes_added', '1')").run();
+  // Migration: the default currency changed from "Rs." to "NPR". Shops still on the
+  // old default switch once; a currency chosen in admin is left alone after that.
+  if (!db.prepare("SELECT 1 FROM settings WHERE key = 'currency_npr_default'").get()) {
+    db.prepare("UPDATE settings SET value = 'NPR' WHERE key = 'currency' AND value = 'Rs.'").run();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('currency_npr_default', '1')").run();
+  }
+
   const insSetting = db.prepare('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, String(v));
 

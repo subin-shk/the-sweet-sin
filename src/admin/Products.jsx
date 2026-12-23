@@ -13,7 +13,7 @@ function priceSummary(p, currency) {
 
 export default function Products({ call }) {
   const [items, setItems] = useState([]);
-  const [currency, setCurrency] = useState('Rs.');
+  const [currency, setCurrency] = useState('NPR');
   const [state, setState] = useState('loading');
   const [editing, setEditing] = useState(null); // null | 'new' | product
   const [msg, setMsg] = useState('');

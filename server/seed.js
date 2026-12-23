@@ -71,7 +71,7 @@ export const SEED_PRODUCTS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  currency: 'Rs.',
+  currency: 'NPR',
   instagram: '',
   whatsapp: '',
   email: '',

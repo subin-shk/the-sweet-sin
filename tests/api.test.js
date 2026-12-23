@@ -6,6 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { createApp } from '../server/app.js';
 import { createMailer } from '../server/mailer.js';
+import { openDb } from '../server/db.js';
 
 let server, db, app, base, dataDir, cookie = '';
 
@@ -50,7 +51,7 @@ test('menu is seeded with all ten items and public settings', async () => {
   assert.deepEqual(cakes[0].options.map((o) => o.label), ['1 lb', '2 lb', '3 lb']);
   assert.equal(cakes[0].allows_message, true);
   assert.deepEqual(body.products.filter((p) => p.section === 'boxes').map((p) => p.id), ['tiramisu-box', 'brownie-box', 'bento-cheesecake']);
-  assert.equal(body.settings.currency, 'Rs.');
+  assert.equal(body.settings.currency, 'NPR');
   assert.equal(body.settings.ordering_open, true);
 });
 
@@ -287,4 +288,28 @@ test('the real mailer falls back to the backup account when the main one is down
   const off = createMailer({});
   assert.equal(off.configured, false);
   backup.srv.close();
+});
+
+test('the currency defaults to NPR and can be changed in admin', async () => {
+  const settings = (await req('/api/admin/settings', { auth: true })).body;
+  assert.equal(settings.currency, 'NPR');
+  await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...settings, currency: 'Rs.' } });
+  assert.equal((await req('/api/menu')).body.settings.currency, 'Rs.');
+  await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...settings, currency: 'NPR' } });
+});
+
+test('shops on the old "Rs." default move to NPR once, then keep what admin sets', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-cur-'));
+  let d = openDb(dir);
+  d.prepare("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'").run();
+  d.prepare("DELETE FROM settings WHERE key = 'currency_npr_default'").run(); // as before this change
+  d.close();
+  d = openDb(dir);
+  assert.equal(d.prepare("SELECT value FROM settings WHERE key = 'currency'").get().value, 'NPR');
+  d.prepare("UPDATE settings SET value = 'Rs.' WHERE key = 'currency'").run(); // owner picks Rs. in admin
+  d.close();
+  d = openDb(dir);
+  assert.equal(d.prepare("SELECT value FROM settings WHERE key = 'currency'").get().value, 'Rs.');
+  d.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
