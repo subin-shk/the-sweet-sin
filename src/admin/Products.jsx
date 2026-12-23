@@ -7,8 +7,9 @@ const EMPTY = { name: '', description: '', section: 'cookies', price: '', tag: '
 const CAKE_SIZES = [{ label: '1 lb', price: '' }, { label: '2 lb', price: '' }, { label: '3 lb', price: '' }];
 
 function priceSummary(p, currency) {
-  if (!p.options.length) return p.price != null ? formatPrice(p.price, currency) : <em>No price yet</em>;
-  return p.options.map((o) => `${o.label}: ${o.price != null ? formatPrice(o.price, currency) : '—'}`).join(' · ');
+  if (!p.options.length) return p.price != null ? formatPrice(p.price, currency) : <em>No price yet. Press Edit to add one.</em>;
+  if (p.options.every((o) => o.price == null)) return <em>{p.options.map((o) => o.label).join(', ')}: no prices yet. Press Edit to add them.</em>;
+  return p.options.map((o) => `${o.label}: ${o.price != null ? formatPrice(o.price, currency) : 'no price'}`).join(' · ');
 }
 
 export default function Products({ call }) {
@@ -75,15 +76,16 @@ export default function Products({ call }) {
                     <h3>{p.name} {p.tag && <span className="adm-tag">{p.tag}</span>}</h3>
                     <p className="adm-price">{priceSummary(p, currency)}{p.allows_message && <span className="adm-muted"> · takes a message</span>}</p>
                     <div className="adm-flags">
-                      <Switch on={p.available} onClick={() => toggle(p, 'available')} label={p.available ? 'In stock' : 'Sold out'} />
-                      <Switch on={p.visible} onClick={() => toggle(p, 'visible')} label={p.visible ? 'On menu' : 'Hidden'} />
+                      <Switch on={p.available} onClick={() => toggle(p, 'available')} label={p.available ? 'Available' : 'Sold out'}
+                        title={p.available ? 'Customers can order this. Tap to mark it sold out.' : 'Shown as sold out. Tap when it\u2019s available again.'} />
+                      <Switch on={p.visible} onClick={() => toggle(p, 'visible')} label={p.visible ? 'Shown on shop' : 'Hidden from shop'}
+                        title={p.visible ? 'Tap to hide it from the shop.' : 'Tap to show it on the shop again.'} />
                     </div>
                   </div>
                   <div className="adm-pactions">
-                    <button type="button" className="adm-icon" onClick={() => move(key, i, -1)} disabled={i === 0} aria-label={`Move ${p.name} up`}>↑</button>
-                    <button type="button" className="adm-icon" onClick={() => move(key, i, 1)} disabled={i === list.length - 1} aria-label={`Move ${p.name} down`}>↓</button>
+                    <button type="button" className="adm-icon" onClick={() => move(key, i, -1)} disabled={i === 0} aria-label={`Move ${p.name} up`} title="Move up">↑</button>
+                    <button type="button" className="adm-icon" onClick={() => move(key, i, 1)} disabled={i === list.length - 1} aria-label={`Move ${p.name} down`} title="Move down">↓</button>
                     <button type="button" className="btn btn-ghost adm-sm" onClick={() => setEditing(p)}>Edit</button>
-                    <button type="button" className="adm-link adm-danger" onClick={() => del(p)}>Delete</button>
                   </div>
                 </li>
               ))}
@@ -94,7 +96,7 @@ export default function Products({ call }) {
 
       {editing && (
         <Editor call={call} item={editing === 'new' ? null : editing} currency={currency}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditing(null)} onDelete={(p) => { setEditing(null); del(p); }}
           onSaved={(saved, isNew) => {
             setItems((xs) => (isNew ? [...xs, saved] : xs.map((x) => (x.id === saved.id ? saved : x)))
               .sort((a, b) => a.section.localeCompare(b.section) || a.sort - b.sort));
@@ -106,15 +108,15 @@ export default function Products({ call }) {
   );
 }
 
-function Switch({ on, onClick, label }) {
+function Switch({ on, onClick, label, title }) {
   return (
-    <button type="button" role="switch" aria-checked={on} className={`adm-switch ${on ? 'on' : ''}`} onClick={onClick}>
+    <button type="button" role="switch" aria-checked={on} className={`adm-switch ${on ? 'on' : ''}`} onClick={onClick} title={title}>
       <span aria-hidden="true" />{label}
     </button>
   );
 }
 
-function Editor({ call, item, currency, onClose, onSaved }) {
+function Editor({ call, item, currency, onClose, onSaved, onDelete }) {
   const [f, setF] = useState(() => (item
     ? { ...item, price: item.price ?? '', options: item.options.map((o) => ({ label: o.label, price: o.price ?? '' })) }
     : EMPTY));
@@ -189,7 +191,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
               {uploading ? 'Uploading…' : f.image ? 'Replace photo' : 'Upload photo'}
             </button>
             {f.image && <button type="button" className="adm-link" onClick={() => setF((x) => ({ ...x, image: '' }))}>Remove photo</button>}
-            <p className="field-hint">JPG, PNG or WebP. Big phone photos are made smaller automatically. Portrait (4:5) photos fit the cards best.</p>
+            <p className="field-hint">Any phone photo works. Upright (portrait) photos look best.</p>
             {errors.image && <p className="field-error">{errors.image}</p>}
           </div>
 
@@ -200,7 +202,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
               {hasSizes ? (
                 <div className="field"><span>Price</span><span className="field-hint adm-price-note">Set per size below.</span></div>
               ) : (
-                <Field label={`Price (${currency})`} error={errors.price} hint="Leave empty to show “Price coming soon”.">
+                <Field label={`Price (${currency})`} error={errors.price} hint="Leave empty and the shop says “Price coming soon”.">
                   <input type="number" min="0" step="any" inputMode="decimal" value={f.price} onChange={set('price')} />
                 </Field>
               )}
@@ -211,7 +213,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
 
             <fieldset className={`adm-sizes ${errors.options ? 'has-error' : ''}`}>
               <legend>Sizes</legend>
-              {!hasSizes && <p className="field-hint">No sizes: the item has one price. Add sizes for things like cakes (1 lb, 2 lb…).</p>}
+              {!hasSizes && <p className="field-hint">Only needed if it comes in sizes, like cakes (1 lb, 2 lb…). Each size gets its own price.</p>}
               {f.options.map((o, i) => (
                 <div className="adm-size-row" key={i}>
                   <input aria-label={`Size ${i + 1} name`} value={o.label} maxLength={24} placeholder="e.g. 1 lb" onChange={(e) => setOption(i, 'label', e.target.value)} />
@@ -229,18 +231,19 @@ function Editor({ call, item, currency, onClose, onSaved }) {
               )}
             </fieldset>
             <div className="adm-row">
-              <Field label="Tag" hint="Optional, e.g. New, Signature."><input value={f.tag} onChange={set('tag')} maxLength={24} /></Field>
-              <Field label="Photo description" hint="For screen readers."><input value={f.image_alt} onChange={set('image_alt')} maxLength={200} /></Field>
+              <Field label="Label on the photo" hint="Optional. A short word like New or Bestseller."><input value={f.tag} onChange={set('tag')} maxLength={24} placeholder="e.g. New" /></Field>
+              <Field label="Describe the photo" hint="Optional. Read aloud to customers who can't see the photo."><input value={f.image_alt} onChange={set('image_alt')} maxLength={200} placeholder={f.name ? `e.g. ${f.name} on a plate` : ''} /></Field>
             </div>
             <div className="adm-checks">
-              <label><input type="checkbox" checked={f.available} onChange={set('available')} /> In stock</label>
-              <label><input type="checkbox" checked={f.visible} onChange={set('visible')} /> Show on the menu</label>
-              <label><input type="checkbox" checked={f.allows_message} onChange={set('allows_message')} /> Customers can add a message (for cakes)</label>
+              <label><input type="checkbox" checked={f.available} onChange={set('available')} /> Available to order</label>
+              <label><input type="checkbox" checked={f.visible} onChange={set('visible')} /> Show on the shop</label>
+              <label><input type="checkbox" checked={f.allows_message} onChange={set('allows_message')} /> Customers can write a message on it (for cakes)</label>
             </div>
           </div>
         </div>
 
         <div className="adm-dialog-foot">
+          {item && <button type="button" className="adm-link adm-danger adm-delete" onClick={() => onDelete(item)}>Delete item</button>}
           <p className="adm-error" role="alert">{msg}</p>
           <button type="button" className="btn btn-ghost adm-sm" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary adm-sm" disabled={busy || uploading}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add to menu'}</button>

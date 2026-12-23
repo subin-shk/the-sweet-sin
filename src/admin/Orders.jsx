@@ -5,6 +5,17 @@ const STATUSES = [
   ['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['completed', 'Completed'], ['cancelled', 'Cancelled'],
 ];
 const label = Object.fromEntries(STATUSES);
+// The one obvious next step for each status.
+const NEXT = { new: ['confirmed', 'Confirm order'], confirmed: ['ready', 'Mark as ready'], ready: ['completed', 'Mark as completed'] };
+const STATUS_HELP = {
+  new: 'Call the customer to confirm, then press Confirm order.',
+  confirmed: 'Confirmed. When it\u2019s baked and packed, press Mark as ready.',
+  ready: 'Ready. Once it\u2019s picked up or delivered and paid, press Mark as completed.',
+  completed: 'Done and paid.',
+  cancelled: 'This order was cancelled.',
+};
+// WhatsApp needs the country code; Nepali mobile numbers are 10 digits starting with 9.
+const waNumber = (phone) => { const d = phone.replace(/\D/g, ''); return /^9\d{9}$/.test(d) ? '977' + d : d; };
 
 const fmtDate = (d) => new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtPlaced = (ts) => new Date(ts.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -88,16 +99,15 @@ function OrderCard({ o, currency, onUpdate }) {
           <h2>{o.customer_name}</h2>
           <p className="adm-muted">Placed {fmtPlaced(o.created_at)}</p>
         </div>
-        <label className="adm-status">
-          <span className="sr-only">Status</span>
-          <select value={o.status} onChange={(e) => save({ status: e.target.value }, `Marked ${label[e.target.value].toLowerCase()}`)}>
-            {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-        </label>
+        <span className={`adm-badge s-${o.status}`}>{label[o.status]}</span>
       </header>
 
+      <div className="adm-contact">
+        <a className="btn btn-ghost adm-sm" href={`tel:${o.phone.replace(/\s/g, '')}`}>Call {o.phone}</a>
+        <a className="btn btn-ghost adm-sm" href={`https://wa.me/${waNumber(o.phone)}`} target="_blank" rel="noopener">WhatsApp</a>
+      </div>
+
       <dl className="adm-facts">
-        <div><dt>Phone</dt><dd><a href={`tel:${o.phone.replace(/\s/g, '')}`}>{o.phone}</a></dd></div>
         {o.email && <div><dt>Email</dt><dd><a href={`mailto:${o.email}`}>{o.email}</a></dd></div>}
         <div><dt>{o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}</dt><dd>{fmtDate(o.preferred_date)}</dd></div>
         {o.address && <div className="wide"><dt>Address</dt><dd>{o.address}</dd></div>}
@@ -111,25 +121,43 @@ function OrderCard({ o, currency, onUpdate }) {
               {l.qty} × {l.name}{l.size && <strong className="adm-size"> {l.size}</strong>}
               {l.message && <span className="adm-cake-msg">Message on cake: “{l.message}”</span>}
             </span>
-            <span>{l.price != null ? formatPrice(l.price * l.qty, currency) : 'no price'}</span>
+            <span>{l.price != null ? formatPrice(l.price * l.qty, currency) : <em className="adm-muted">price not set</em>}</span>
           </li>
         ))}
       </ul>
 
       <div className="adm-order-foot">
         <label className="field adm-inline">
-          <span>Total ({currency})</span>
+          <span>Final total ({currency})</span>
           <input type="number" min="0" step="any" inputMode="decimal" value={total} placeholder="e.g. 1200"
             onChange={(e) => setTotal(e.target.value)} />
         </label>
         <label className="field adm-grow">
-          <span>Private note</span>
-          <input value={note} maxLength={1000} placeholder="Delivery charge, call notes…" onChange={(e) => setNote(e.target.value)} />
+          <span>Note for yourself <span className="optional">only you see this</span></span>
+          <input value={note} maxLength={1000} placeholder="e.g. Delivery charge 150, paid cash" onChange={(e) => setNote(e.target.value)} />
         </label>
         <button className="btn btn-primary adm-sm" type="button" disabled={!dirty}
-          onClick={() => save({ admin_note: note, total: total === '' ? null : Number(total) })}>Save</button>
+          onClick={() => save({ admin_note: note, total: total === '' ? null : Number(total) })}>Save total &amp; note</button>
       </div>
       <p className="adm-msg" role="status">{msg}</p>
+
+      <div className="adm-next">
+        <p className="adm-muted">{STATUS_HELP[o.status]}</p>
+        <div className="adm-next-actions">
+          {o.status === 'new' || o.status === 'confirmed' || o.status === 'ready' ? (
+            <button type="button" className="adm-link adm-danger" onClick={() => confirm(`Cancel ${o.customer_name}'s order?`) && save({ status: 'cancelled' }, 'Order cancelled')}>
+              Cancel order
+            </button>
+          ) : (
+            <button type="button" className="adm-link" onClick={() => save({ status: 'new' }, 'Moved back to New')}>Move back to New</button>
+          )}
+          {NEXT[o.status] && (
+            <button type="button" className="btn btn-primary adm-sm" onClick={() => save({ status: NEXT[o.status][0] }, `Marked ${label[NEXT[o.status][0]].toLowerCase()}`)}>
+              {NEXT[o.status][1]}
+            </button>
+          )}
+        </div>
+      </div>
     </article>
   );
 }

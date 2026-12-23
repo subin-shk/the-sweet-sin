@@ -272,3 +272,24 @@
   .adm-test{align-items:stretch}
 }
 .field .adm-font{padding:.8rem .9rem;text-transform:none;letter-spacing:0;font-weight:400}
+
+/* ---- Orders: one obvious next step ---- */
+.adm-badge{flex:none;font-size:.74rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:.35rem .7rem;border-radius:999px;background:var(--cream-2);color:var(--cocoa-2)}
+.adm-badge.s-new{background:var(--burgundy);color:#fff}
+.adm-badge.s-confirmed{background:#E8D9B8;color:#5B4318}
+.adm-badge.s-ready{background:#D6E6D3;color:#2F5A36}
+.adm-badge.s-completed{background:var(--cream-2);color:var(--muted)}
+.adm-badge.s-cancelled{background:rgba(162,48,47,.1);color:#A2302F}
+.adm-contact{display:flex;gap:.5rem;flex-wrap:wrap;margin:-.2rem 0 1rem}
+.adm-next{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:.3rem -1.3rem -.6rem;padding:.9rem 1.3rem;border-top:1px solid var(--line);background:var(--cream);border-radius:0 0 6px 0}
+.adm-next p{margin:0;font-size:.86rem;flex:1 1 220px}
+.adm-next-actions{display:flex;align-items:center;gap:1rem;margin-left:auto}
+.adm-order .optional{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:.3rem}
+.adm-delete{margin-right:auto}
+.adm-dialog-foot .adm-error{margin:0}
+@media (max-width:560px){
+  .adm-next{margin:.3rem -1rem -.5rem;padding:.8rem 1rem}
+  .adm-next-actions{width:100%;justify-content:space-between}
+  .adm-contact .btn{flex:1;justify-content:center}
+}
+.adm-contact .btn{white-space:nowrap;padding-left:1rem;padding-right:1rem}
