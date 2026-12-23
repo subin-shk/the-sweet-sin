@@ -26,8 +26,8 @@ npm run dev
 ## Go live
 
 1. Copy `.env.example` to `.env` and set:
-   - `ADMIN_PASSWORD`: a long password only you know
-   - `SESSION_SECRET`: a long random string
+   - `ADMIN_PASSWORD`: a long password only you know (at least 12 characters, or the server won't start)
+   - `SESSION_SECRET`: a long random string (at least 32 characters)
    - `DATA_DIR`: where the database and uploaded photos are kept. **This must be on a persistent disk**, or orders and photos disappear when the server restarts.
 2. Build and start:
 
@@ -51,6 +51,13 @@ New orders can be emailed to you the moment they're placed. The server needs an 
 If every account fails, the server tries again after 1, 5 and 15 minutes. Either way the order is saved and waiting in admin, and errors are written to the server log. **Send test email** in admin tests each account separately, so you'll know the backup works before you need it.
 
 The server listens on `PORT` (default 3001) and serves both the shop and the API. It works on any host that runs a Node server with a persistent disk: a VPS, Render (with a disk), Railway (with a volume), Fly.io (with a volume).
+
+### Security
+
+- Serve the site over **https** only (every host above does this for you). In production the admin cookie is https-only, and browsers are told to always use https.
+- `TRUST_PROXY`: how many proxies sit in front of the server, so the rate limits see each visitor's real address. The default `1` suits Render, Railway, Fly.io or a VPS behind nginx. Use `0` if the server faces the internet directly.
+- Lost a phone, or signed in to admin on someone else's computer? **Settings → Security → Sign out on all devices.** Changing `ADMIN_PASSWORD` also signs everyone out.
+- Other websites can't send requests to the API, uploaded files are checked to be real photos, and the site sends a strict Content-Security-Policy. Wrong-password attempts, orders and API calls are rate-limited.
 
 Back up the `DATA_DIR` folder. It holds everything: `sweet-sin.db` (menu, orders, settings) and `uploads/` (photos).
 
