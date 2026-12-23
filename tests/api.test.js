@@ -19,7 +19,7 @@ const mailer = { configured: true, accounts: ['main: shop@example.com'], fail: 0
     catch (e) { return [{ account: this.accounts[0], ok: false, error: e.message }]; }
   } };
 
-const tomorrow = () => { const d = new Date(Date.now() + 86400000); return d.toISOString().slice(0, 10); };
+const inDays = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date(Date.now() + n * 86400000));
 const req = async (p, { method = 'GET', body, auth = false, form } = {}) => {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
@@ -28,7 +28,7 @@ const req = async (p, { method = 'GET', body, auth = false, form } = {}) => {
   return { status: res.status, body: await res.json().catch(() => null), res };
 };
 const order = (over = {}) => ({
-  name: 'Asha Rai', phone: '+977 9800000000', fulfilment: 'pickup', date: tomorrow(),
+  name: 'Asha Rai', phone: '+977 9800000000', fulfilment: 'pickup', date: inDays(3),
   items: [{ id: 'classic', qty: 2 }], ...over,
 });
 
@@ -395,4 +395,21 @@ test('changing the admin password signs everyone out; https uses a __Host- cooki
   assert.equal((await fetch(b.url + '/api/admin/orders', { headers: { Cookie: c } })).status, 401);
   b.s.close(); b.db.close();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('orders need 2 days notice by default, and admin can change it', async () => {
+  const menu = await req('/api/menu');
+  assert.equal(menu.body.settings.min_notice_days, 2);
+  const tooSoon = await req('/api/orders', { method: 'POST', body: order({ date: inDays(1) }) });
+  assert.equal(tooSoon.status, 422);
+  assert.ok(tooSoon.body.fields.date);
+  assert.equal((await req('/api/orders', { method: 'POST', body: order({ date: inDays(2) }) })).status, 201);
+
+  const s = (await req('/api/admin/settings', { auth: true })).body;
+  await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, min_notice_days: '1' } });
+  assert.equal((await req('/api/orders', { method: 'POST', body: order({ date: inDays(1) }) })).status, 201);
+  assert.equal((await req('/api/orders', { method: 'POST', body: order({ date: inDays(0) }) })).status, 422);
+  const silly = await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, min_notice_days: '500' } });
+  assert.equal(silly.body.min_notice_days, 30);
+  await req('/api/admin/settings', { method: 'PUT', auth: true, body: { ...s, min_notice_days: '2' } });
 });

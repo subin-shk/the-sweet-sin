@@ -55,6 +55,9 @@ export default function Settings({ call }) {
           <label className="field adm-narrow"><span>Currency</span>
             <input value={f.currency} onChange={set('currency')} maxLength={8} placeholder="NPR" />
             <span className="field-hint">Shown before every price, e.g. NPR or Rs.</span></label>
+          <label className="field adm-narrow"><span>Days' notice for orders</span>
+            <input type="number" min={0} max={30} value={f.min_notice_days} onChange={set('min_notice_days')} />
+            <span className="field-hint">2 means an order placed today can be picked up or delivered the day after tomorrow, at the earliest.</span></label>
         </fieldset>
         <fieldset>
           <legend>Order alerts</legend>

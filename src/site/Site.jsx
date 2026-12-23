@@ -8,7 +8,7 @@ import Menu from './Menu.jsx';
 import Basket from './Basket.jsx';
 
 const BOX_KEY = 'tss-box';
-const DEFAULT_SETTINGS = { currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '' };
+const DEFAULT_SETTINGS = { currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
 
 // The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.
 const lineKey = (id, size) => (size ? `${id}|${size}` : id);

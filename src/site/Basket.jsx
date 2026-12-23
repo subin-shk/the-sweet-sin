@@ -5,6 +5,9 @@ import { api, formatPrice, imageProps } from '../api.js';
 const CloseIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>;
 const BackIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" /></svg>;
 
+const noticeHint = (days) => days >= 2 ? `Everything is baked to order, so please order at least ${days} days ahead.`
+  : days === 1 ? 'Everything is baked to order, so the earliest date is tomorrow.' : 'Everything is baked to order.';
+
 const localDate = (offsetDays) => {
   const d = new Date(); d.setDate(d.getDate() + offsetDays);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -198,7 +201,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
           field('address', 'Delivery address', <textarea {...common('address')} rows={2} autoComplete="street-address" maxLength={300} />, settings.delivery_note)}
 
         {field('date', form.fulfilment === 'delivery' ? 'Delivery date' : 'Pickup date',
-          <input {...common('date')} type="date" min={localDate(1)} required />, 'Everything is baked to order, so the earliest date is tomorrow.')}
+          <input {...common('date')} type="date" min={localDate(settings.min_notice_days ?? 2)} required />, noticeHint(settings.min_notice_days ?? 2))}
 
         {field('notes', <>Notes <span className="optional">optional</span></>, <textarea {...common('notes')} rows={2} maxLength={600} placeholder="A message for a gift, a preferred time…" />)}
 

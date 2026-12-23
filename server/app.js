@@ -11,7 +11,12 @@ import { inlineScriptHashes, looksLikeImage, sameOriginWrites, securityHeaders }
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
 const SECTIONS = ['cookies', 'boxes', 'cakes'];
 const MESSAGE_MAX = 60;
-const PUBLIC_SETTINGS = ['currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note'];
+const PUBLIC_SETTINGS = ['currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
+
+// Dates are the shop's dates (Nepal), whatever timezone the server runs in.
+const shopDate = (offsetDays = 0) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date(Date.now() + offsetDays * 86400000));
+const noticeDays = (v) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(Math.max(n, 0), 30) : 2; };
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 /**
@@ -49,6 +54,7 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     const s = getSettings();
     const out = Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k] ?? '']));
     out.ordering_open = out.ordering_open === '1';
+    out.min_notice_days = noticeDays(out.min_notice_days);
     return out;
   };
   // Admin also sees where alerts go, and whether the server can send email at all.
@@ -90,7 +96,6 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       if (!db.prepare('SELECT 1 FROM orders WHERE code = ?').get(code)) return code;
     }
   };
-  const today = () => new Date().toISOString().slice(0, 10);
 
   /* ---------------- public API ---------------- */
   app.get('/api/menu', (req, res) => {
@@ -118,7 +123,8 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'That email looks incomplete.';
     if (!fulfilment) errors.fulfilment = 'Choose pickup or delivery.';
     if (fulfilment === 'delivery' && address.length < 6) errors.address = 'Please add a delivery address.';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= today()) errors.date = 'Choose a date from tomorrow onwards.';
+    const earliest = shopDate(noticeDays(getSettings().min_notice_days));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < earliest) errors.date = `The earliest date we can do is ${earliest}.`;
 
     const rawItems = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
     const lines = [];
@@ -325,6 +331,7 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       ordering_open: b.ordering_open ? '1' : '0',
       closed_message: str(b.closed_message, 300),
       delivery_note: str(b.delivery_note, 300),
+      min_notice_days: String(noticeDays(b.min_notice_days)),
       notify_email: emailList(b.notify_email).join(', '),
     };
     const badAlert = emailList(b.notify_email).find((e) => !validEmail(e));
