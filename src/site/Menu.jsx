@@ -11,11 +11,16 @@ const CheckIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColo
 
 function ProductCard({ p, index, currency, onAdd, wide }) {
   const [added, setAdded] = useState(false);
+  const [size, setSize] = useState(p.options[0]?.label);
   const timer = useRef();
+  const option = p.options.find((o) => o.label === size);
+  const price = p.options.length ? option?.price : p.price;
+  // Show "from" the cheapest size until one is picked differently.
+  const priced = p.options.filter((o) => o.price != null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const add = () => {
-    onAdd(p);
+    onAdd(p, p.options.length ? size : undefined);
     setAdded(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setAdded(false), 1400);
@@ -34,13 +39,22 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
       <div className="product-body">
         <h3>{p.name}</h3>
         <p>{p.description}</p>
+        {p.options.length > 0 && (
+          <div className="sizes" role="radiogroup" aria-label={`Size of ${p.name}`}>
+            {p.options.map((o) => (
+              <button key={o.label} type="button" role="radio" aria-checked={size === o.label}
+                className={`size ${size === o.label ? 'on' : ''}`} onClick={() => setSize(o.label)}>{o.label}</button>
+            ))}
+          </div>
+        )}
         <div className="product-foot">
-          <span className={`price ${p.price != null ? 'set' : ''}`}>
-            {p.price != null ? formatPrice(p.price, currency) : 'Price coming soon'}
+          <span className={`price ${price != null ? 'set' : ''}`}>
+            {price != null ? formatPrice(price, currency)
+              : p.options.length && priced.length ? 'Ask for this size' : 'Price coming soon'}
           </span>
           {p.available ? (
             <button className={`add-btn ${added ? 'added' : ''}`} type="button" onClick={add}>
-              {added ? <CheckIcon /> : <PlusIcon />}{added ? 'Added' : 'Add'}<span className="sr-only"> {p.name} to box</span>
+              {added ? <CheckIcon /> : <PlusIcon />}{added ? 'Added' : 'Add'}<span className="sr-only"> {p.name}{size ? `, ${size},` : ''} to box</span>
             </button>
           ) : (
             <button className="add-btn" type="button" disabled aria-disabled="true">Sold out</button>
@@ -54,6 +68,7 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
 export default function Menu({ products, currency, onAdd, loading, error, onRetry }) {
   const cookies = products.filter((p) => p.section === 'cookies');
   const boxes = products.filter((p) => p.section === 'boxes');
+  const cakes = products.filter((p) => p.section === 'cakes');
 
   return (
     <section className="section" id="menu" aria-labelledby="menu-title">
@@ -88,6 +103,19 @@ export default function Menu({ products, currency, onAdd, loading, error, onRetr
             </div>
             <div className={`menu-grid ${boxes.length === 3 ? 'menu-grid-3' : ''}`}>
               {boxes.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} wide={boxes.length === 3} />)}
+            </div>
+          </>
+        )}
+
+        {cakes.length > 0 && (
+          <>
+            <div className="menu-sub reveal" id="cakes">
+              <span className="eyebrow">Celebration cakes</span>
+              <h3 className="menu-sub-title">Made for the <em>big days.</em></h3>
+              <p className="menu-sub-note">Choose a size, and add a message for the top of the cake in your box.</p>
+            </div>
+            <div className={`menu-grid ${cakes.length === 3 ? 'menu-grid-3' : ''}`}>
+              {cakes.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} wide={cakes.length === 3} />)}
             </div>
           </>
         )}

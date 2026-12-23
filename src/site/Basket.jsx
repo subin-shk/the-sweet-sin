@@ -15,14 +15,14 @@ const CHECKOUT_KEY = 'tss-checkout';
  * The basket drawer has three steps: the box itself, the checkout form, and the
  * confirmation with an order number.
  */
-export default function Basket({ open, onClose, lines, settings, setQty, remove, clear }) {
+export default function Basket({ open, onClose, lines, settings, setQty, setMessage, remove, clear }) {
   const [step, setStep] = useState('box');
   const [done, setDone] = useState(null);
   const drawerRef = useRef(null), closeRef = useRef(null), lastFocus = useRef(null);
 
   const n = lines.reduce((s, l) => s + l.qty, 0);
-  const allPriced = n > 0 && lines.every((l) => l.product.price != null);
-  const total = allPriced ? lines.reduce((s, l) => s + l.product.price * l.qty, 0) : null;
+  const allPriced = n > 0 && lines.every((l) => l.unitPrice != null);
+  const total = allPriced ? lines.reduce((s, l) => s + l.unitPrice * l.qty, 0) : null;
   const cur = settings.currency;
 
   // Focus management, scroll lock, Escape and Tab trapping while open.
@@ -72,21 +72,33 @@ export default function Basket({ open, onClose, lines, settings, setQty, remove,
             <div className="drawer-body">
               {!n ? (
                 <div className="empty"><p>Your box is empty.</p><p>Add a few treats from the menu.</p></div>
-              ) : lines.map(({ product: p, qty }) => (
-                <div className="line-item" key={p.id}>
-                  <Photo {...imageProps(p.image, 128, 128)} srcSet={undefined} alt="" width="64" height="64" />
-                  <div>
-                    <h3>{p.name}</h3>
-                    <div className="li-price">{p.price != null ? `${formatPrice(p.price, cur)} each` : 'Price coming soon'}</div>
-                    <button className="remove" type="button" onClick={() => remove(p.id)}>Remove</button>
+              ) : lines.map(({ key, product: p, size, unitPrice, qty, message }) => {
+                const label = size ? `${p.name}, ${size}` : p.name;
+                return (
+                  <div className="line-item" key={key}>
+                    <Photo {...imageProps(p.image, 128, 128)} srcSet={undefined} alt="" width="64" height="64" />
+                    <div>
+                      <h3>{p.name}</h3>
+                      {size && <div className="li-size">{size}</div>}
+                      <div className="li-price">{unitPrice != null ? `${formatPrice(unitPrice, cur)} each` : 'Price coming soon'}</div>
+                      <button className="remove" type="button" onClick={() => remove(key)}>Remove</button>
+                    </div>
+                    <div className="qty" role="group" aria-label={`Quantity of ${label}`}>
+                      <button type="button" onClick={() => setQty(key, qty - 1)} aria-label={`Fewer ${label}`}>−</button>
+                      <output aria-live="polite">{qty}</output>
+                      <button type="button" onClick={() => setQty(key, qty + 1)} aria-label={`More ${label}`} disabled={qty >= 99}>+</button>
+                    </div>
+                    {p.allows_message && (
+                      <div className="li-message">
+                        <label htmlFor={`msg-${key}`}>Message on the cake <span className="optional">optional</span></label>
+                        <input id={`msg-${key}`} value={message} maxLength={60} placeholder="Happy birthday!"
+                          onChange={(e) => setMessage(key, e.target.value)} />
+                        {qty > 1 && <small>The same message goes on all {qty}. Need different ones? Add them in your order notes.</small>}
+                      </div>
+                    )}
                   </div>
-                  <div className="qty" role="group" aria-label={`Quantity of ${p.name}`}>
-                    <button type="button" onClick={() => setQty(p.id, qty - 1)} aria-label={`Fewer ${p.name}`}>−</button>
-                    <output aria-live="polite">{qty}</output>
-                    <button type="button" onClick={() => setQty(p.id, qty + 1)} aria-label={`More ${p.name}`} disabled={qty >= 99}>+</button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <div className="drawer-foot">
               <div className="summary"><span>Total</span><strong>{!n ? '—' : allPriced ? formatPrice(total, cur) : 'To be confirmed'}</strong></div>
@@ -135,7 +147,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
     try {
       const res = await api('/api/orders', {
         method: 'POST',
-        body: { ...form, items: lines.map((l) => ({ id: l.product.id, qty: l.qty })) },
+        body: { ...form, items: lines.map((l) => ({ id: l.product.id, qty: l.qty, size: l.size, message: l.message })) },
       });
       try {
         localStorage.setItem(CHECKOUT_KEY, JSON.stringify({ name: form.name, phone: form.phone, email: form.email, fulfilment: form.fulfilment, address: form.address }));
@@ -164,7 +176,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
     <form className="checkout" onSubmit={submit} noValidate ref={formRef}>
       <div className="drawer-body">
         <div className="checkout-summary">
-          {lines.map((l) => <span key={l.product.id}>{l.product.name} × {l.qty}</span>)}
+          {lines.map((l) => <span key={l.key}>{l.product.name}{l.size ? ` (${l.size})` : ''} × {l.qty}</span>)}
         </div>
 
         {field('name', 'Your name', <input {...common('name')} autoComplete="name" required maxLength={80} />)}
@@ -220,7 +232,12 @@ function Confirmation({ done, settings, onClose }) {
           <p className="confirm-code">Order <strong>{done.code}</strong></p>
           <p>We've got your order for {done.fulfilment} on <strong>{when}</strong>. We'll call <strong>{done.phone}</strong> to confirm, then you pay on {done.fulfilment}.</p>
           <ul className="confirm-items">
-            {done.items.map((l) => <li key={l.id}><span>{l.name} × {l.qty}</span><span>{l.price != null ? formatPrice(l.price * l.qty, settings.currency) : '—'}</span></li>)}
+            {done.items.map((l, i) => (
+              <li key={i}>
+                <span>{l.name}{l.size ? ` (${l.size})` : ''} × {l.qty}{l.message && <span className="li-note">“{l.message}”</span>}</span>
+                <span>{l.price != null ? formatPrice(l.price * l.qty, settings.currency) : '—'}</span>
+              </li>
+            ))}
           </ul>
           <div className="summary"><span>Total</span><strong>{done.total != null ? formatPrice(done.total, settings.currency) : 'To be confirmed'}</strong></div>
           <p className="field-hint">Keep your order number handy in case you need to reach us.</p>

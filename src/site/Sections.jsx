@@ -167,7 +167,6 @@ export function Story() {
           <h2 id="story-title">A small bakery with a <em>soft spot.</em></h2>
           <p>The Sweet Sin is an online bakery that starts with texture — a tender middle, a golden edge, and chocolate that melts rather than snaps. Cookies first, and a few desserts we couldn't resist.</p>
           <p>We believe a good bake can turn an ordinary afternoon into a little occasion. Here you'll find the things we love most, ready to share with the people you love.</p>
-          <p className="story-sign">— Prarthana</p>
         </div>
         <div className="story-media reveal">
           <Photo as="figure" className="story-big" label="Freshly baked cookies with flour" frameProps={{ style: { margin: '0 0 0 auto' } }}

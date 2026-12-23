@@ -300,7 +300,6 @@ section[id]{scroll-margin-top:70px}
 .story-copy h2 em{color:var(--burgundy)}
 .story-copy p + p{margin-top:1.1rem}
 .story-copy p{color:var(--cocoa-2);max-width:31rem}
-.story-sign{margin-top:2.2rem;font-family:var(--serif);font-style:italic;font-size:1.6rem;color:var(--burgundy)}
 .story-media{grid-column:7 / 13;position:relative;padding-bottom:12%}
 .story-big{width:82%;margin-left:auto;aspect-ratio:4/4.6;border-radius:var(--arch)}
 .story-small{position:absolute;left:0;bottom:0;width:42%;aspect-ratio:3/4;border-radius:var(--radius);border:8px solid var(--cream);box-shadow:var(--shadow-soft)}

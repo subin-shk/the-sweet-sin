@@ -7,7 +7,8 @@ import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
-const SECTIONS = ['cookies', 'boxes'];
+const SECTIONS = ['cookies', 'boxes', 'cakes'];
+const MESSAGE_MAX = 60;
 const PUBLIC_SETTINGS = ['currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note'];
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
@@ -46,6 +47,7 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     id: r.id, name: r.name, description: r.description, section: r.section, price: r.price,
     image: r.image, image_alt: r.image_alt, tag: r.tag,
     available: !!r.available, visible: !!r.visible, sort: r.sort,
+    options: JSON.parse(r.options || '[]'), allows_message: !!r.allows_message,
   });
   const rowToOrder = (r) => ({ ...r, items: JSON.parse(r.items) });
   const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -94,7 +96,19 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       const p = db.prepare('SELECT * FROM products WHERE id = ? AND visible = 1').get(it.id);
       if (!p) { errors.items = 'Something in your box is no longer on the menu.'; continue; }
       if (!p.available) { errors.items = `${p.name} is sold out right now.`; continue; }
-      lines.push({ id: p.id, name: p.name, price: p.price, qty });
+      const line = { id: p.id, name: p.name, price: p.price, qty };
+      const options = JSON.parse(p.options || '[]');
+      if (options.length) {
+        const opt = options.find((o) => o.label === it.size);
+        if (!opt) { errors.items = `Choose a size for ${p.name}.`; continue; }
+        line.size = opt.label;
+        line.price = opt.price;
+      }
+      if (p.allows_message) {
+        const message = str(it.message, MESSAGE_MAX);
+        if (message) line.message = message;
+      }
+      lines.push(line);
     }
     if (!lines.length && !errors.items) errors.items = 'Your box is empty.';
     if (Object.keys(errors).length) return res.status(422).json({ error: 'Please check the highlighted details.', fields: errors });
@@ -159,11 +173,22 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       available: body.available !== undefined ? (body.available ? 1 : 0) : existing ? existing.available : 1,
       visible: body.visible !== undefined ? (body.visible ? 1 : 0) : existing ? existing.visible : 1,
       price: existing ? existing.price : null,
+      options: existing ? JSON.parse(existing.options || '[]') : [],
+      allows_message: body.allows_message !== undefined ? (body.allows_message ? 1 : 0) : existing ? existing.allows_message : 0,
     };
+    if (body.options !== undefined) {
+      p.options = (Array.isArray(body.options) ? body.options : []).slice(0, 8).map((o) => ({
+        label: str(o?.label, 24),
+        price: o?.price === null || o?.price === '' || o?.price === undefined ? null : Number(o.price),
+      }));
+    }
     if (body.price !== undefined) p.price = body.price === null || body.price === '' ? null : Number(body.price);
     const errors = {};
     if (p.name.length < 2) errors.name = 'Give the item a name.';
     if (p.price !== null && !(Number.isFinite(p.price) && p.price >= 0 && p.price < 1e7)) errors.price = 'Price must be a number (or leave it empty).';
+    if (p.options.some((o) => !o.label)) errors.options = 'Every size needs a name, e.g. 1 lb.';
+    else if (new Set(p.options.map((o) => o.label.toLowerCase())).size !== p.options.length) errors.options = 'Two sizes have the same name.';
+    else if (p.options.some((o) => o.price !== null && !(Number.isFinite(o.price) && o.price >= 0 && o.price < 1e7))) errors.options = 'Size prices must be numbers (or empty).';
     if (p.image && !/^(https:\/\/|\/uploads\/|\/images\/)/.test(p.image)) errors.image = 'Use an uploaded photo or an https:// link.';
     return { p, errors };
   }
@@ -174,8 +199,9 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
     let id = slugify(p.name), n = 2;
     while (db.prepare('SELECT 1 FROM products WHERE id = ?').get(id)) id = `${slugify(p.name)}-${n++}`;
     const sort = (db.prepare('SELECT MAX(sort) m FROM products WHERE section = ?').get(p.section).m ?? -1) + 1;
-    db.prepare(`INSERT INTO products (id,name,description,section,price,image,image_alt,tag,available,visible,sort)
-      VALUES (@id,@name,@description,@section,@price,@image,@image_alt,@tag,@available,@visible,@sort)`).run({ ...p, id, sort });
+    db.prepare(`INSERT INTO products (id,name,description,section,price,image,image_alt,tag,available,visible,sort,options,allows_message)
+      VALUES (@id,@name,@description,@section,@price,@image,@image_alt,@tag,@available,@visible,@sort,@options,@allows_message)`)
+      .run({ ...p, options: JSON.stringify(p.options), id, sort });
     res.status(201).json(rowToProduct(db.prepare('SELECT * FROM products WHERE id = ?').get(id)));
   });
 
@@ -188,8 +214,9 @@ export function createApp({ dataDir, distDir, adminPassword, sessionSecret, secu
       ? (db.prepare('SELECT MAX(sort) m FROM products WHERE section = ?').get(p.section).m ?? -1) + 1
       : existing.sort;
     db.prepare(`UPDATE products SET name=@name, description=@description, section=@section, price=@price, image=@image,
-      image_alt=@image_alt, tag=@tag, available=@available, visible=@visible, sort=@sort, updated_at=datetime('now') WHERE id=@id`)
-      .run({ ...p, sort, id: existing.id });
+      image_alt=@image_alt, tag=@tag, available=@available, visible=@visible, sort=@sort, options=@options,
+      allows_message=@allows_message, updated_at=datetime('now') WHERE id=@id`)
+      .run({ ...p, options: JSON.stringify(p.options), sort, id: existing.id });
     removeOrphanUpload(existing.image);
     res.json(rowToProduct(db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id)));
   });

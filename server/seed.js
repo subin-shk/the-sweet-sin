@@ -45,6 +45,29 @@ export const SEED_PRODUCTS = [
     image: u('1524351199678-941a58a3df50'),
     image_alt: 'A slice of creamy baked cheesecake topped with a raspberry and a blueberry',
   },
+  ...[
+    {
+      id: 'chocolate-truffle-cake', name: 'Chocolate Truffle Cake', tag: 'Bestseller',
+      description: 'Moist chocolate sponge layered with dark chocolate ganache and finished with a glossy drip.',
+      image: u('1578985545062-69928b1d9587'),
+      image_alt: 'A tall chocolate cake with a ganache drip and piped chocolate rosettes on top',
+    },
+    {
+      id: 'black-forest-cake', name: 'Black Forest Cake',
+      description: 'Chocolate sponge, whipped cream and cherries, stacked high and crowned with more cherries.',
+      image: u('1606890737304-57a1ca8a5b62'),
+      image_alt: 'A layered black forest cake with cream and dark cherries spilling over the top',
+    },
+    {
+      id: 'berry-celebration-cake', name: 'Berry Celebration Cake',
+      description: 'Vanilla sponge with fresh cream and a crown of seasonal berries — made for birthdays.',
+      image: u('1535141192574-5d4897c12636'),
+      image_alt: 'A white two-tier cake topped with strawberries, raspberries and blueberries',
+    },
+  ].map((c) => ({
+    ...c, section: 'cakes', allows_message: 1,
+    options: [{ label: '1 lb', price: null }, { label: '2 lb', price: null }, { label: '3 lb', price: null }],
+  })),
 ];
 
 export const DEFAULT_SETTINGS = {

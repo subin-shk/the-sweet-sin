@@ -105,8 +105,14 @@ function OrderCard({ o, currency, onUpdate }) {
       </dl>
 
       <ul className="adm-lines">
-        {o.items.map((l) => (
-          <li key={l.id}><span>{l.qty} × {l.name}</span><span>{l.price != null ? formatPrice(l.price * l.qty, currency) : 'no price'}</span></li>
+        {o.items.map((l, i) => (
+          <li key={i}>
+            <span>
+              {l.qty} × {l.name}{l.size && <strong className="adm-size"> {l.size}</strong>}
+              {l.message && <span className="adm-cake-msg">Message on cake: “{l.message}”</span>}
+            </span>
+            <span>{l.price != null ? formatPrice(l.price * l.qty, currency) : 'no price'}</span>
+          </li>
         ))}
       </ul>
 

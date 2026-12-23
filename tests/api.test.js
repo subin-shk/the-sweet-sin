@@ -30,10 +30,14 @@ before(async () => {
 });
 after(() => { server.close(); db.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
-test('menu is seeded with all seven items and public settings', async () => {
+test('menu is seeded with all ten items and public settings', async () => {
   const { status, body } = await req('/api/menu');
   assert.equal(status, 200);
-  assert.equal(body.products.length, 7);
+  assert.equal(body.products.length, 10);
+  const cakes = body.products.filter((p) => p.section === 'cakes');
+  assert.equal(cakes.length, 3);
+  assert.deepEqual(cakes[0].options.map((o) => o.label), ['1 lb', '2 lb', '3 lb']);
+  assert.equal(cakes[0].allows_message, true);
   assert.deepEqual(body.products.filter((p) => p.section === 'boxes').map((p) => p.id), ['tiramisu-box', 'brownie-box', 'bento-cheesecake']);
   assert.equal(body.settings.currency, 'Rs.');
   assert.equal(body.settings.ordering_open, true);
@@ -129,4 +133,40 @@ test('admin can add, upload a photo for, edit, hide and delete an item', async (
 test('product images must be uploads or https links', async () => {
   const r = await req('/api/admin/products', { method: 'POST', auth: true, body: { name: 'Bad', image: 'javascript:alert(1)' } });
   assert.equal(r.status, 422);
+});
+
+test('cakes are ordered by size, priced by size, and carry a message', async () => {
+  await req('/api/admin/products/black-forest-cake', { method: 'PUT', auth: true,
+    body: { options: [{ label: '1 lb', price: 1100 }, { label: '2 lb', price: 2000 }] } });
+
+  const noSize = await req('/api/orders', { method: 'POST', body: order({ items: [{ id: 'black-forest-cake', qty: 1 }] }) });
+  assert.equal(noSize.status, 422);
+  assert.match(noSize.body.fields.items, /Choose a size/);
+
+  const r = await req('/api/orders', { method: 'POST', body: order({ items: [
+    { id: 'black-forest-cake', qty: 1, size: '2 lb', message: '  Happy 30th, Sam!  ', price: 1 },
+    { id: 'black-forest-cake', qty: 2, size: '1 lb' },
+    { id: 'classic', qty: 1, message: 'cookies take no message' },
+  ] }) });
+  assert.equal(r.status, 201);
+  const [big, small, cookie] = r.body.items;
+  assert.deepEqual([big.size, big.price, big.message], ['2 lb', 2000, 'Happy 30th, Sam!']);
+  assert.deepEqual([small.size, small.price, small.message], ['1 lb', 1100, undefined]);
+  assert.equal(cookie.message, undefined);
+  assert.equal(r.body.total, 2000 + 2200 + 250);
+
+  const long = await req('/api/orders', { method: 'POST', body: order({ items: [{ id: 'black-forest-cake', qty: 1, size: '1 lb', message: 'x'.repeat(200) }] }) });
+  assert.equal(long.body.items[0].message.length, 60);
+});
+
+test('admin validates sizes', async () => {
+  const dup = await req('/api/admin/products', { method: 'POST', auth: true,
+    body: { name: 'Mango Cake', section: 'cakes', options: [{ label: '1 lb', price: 900 }, { label: '1 LB', price: 1000 }] } });
+  assert.equal(dup.status, 422);
+  assert.ok(dup.body.fields.options);
+  const ok = await req('/api/admin/products', { method: 'POST', auth: true,
+    body: { name: 'Mango Cake', section: 'cakes', allows_message: true, options: [{ label: '1 lb', price: '900' }, { label: '2 lb', price: '' }] } });
+  assert.equal(ok.status, 201);
+  assert.deepEqual(ok.body.options, [{ label: '1 lb', price: 900 }, { label: '2 lb', price: null }]);
+  assert.equal(ok.body.allows_message, true);
 });

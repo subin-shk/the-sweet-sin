@@ -10,9 +10,16 @@ import Basket from './Basket.jsx';
 const BOX_KEY = 'tss-box';
 const DEFAULT_SETTINGS = { currency: 'Rs.', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '' };
 
+// The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.
+const lineKey = (id, size) => (size ? `${id}|${size}` : id);
+
 function loadBox() {
-  try { const b = JSON.parse(localStorage.getItem(BOX_KEY) || '{}'); return b && typeof b === 'object' ? b : {}; }
-  catch { return {}; }
+  try {
+    const b = JSON.parse(localStorage.getItem(BOX_KEY) || '{}');
+    if (!b || typeof b !== 'object') return {};
+    // Older boxes stored { id: qty }.
+    return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'number' ? { id: k, qty: v } : v]));
+  } catch { return {}; }
 }
 
 export default function Site() {
@@ -35,29 +42,40 @@ export default function Site() {
   useReveal(status + menu.products.length);
 
   // Keep the box in step with the live menu: drop anything removed or sold out.
-  const lines = useMemo(() => Object.entries(box)
-    .map(([id, qty]) => ({ product: menu.products.find((p) => p.id === id), qty }))
-    .filter((l) => l.product && l.product.available && l.qty > 0), [box, menu.products]);
+  const lines = useMemo(() => Object.entries(box).map(([key, l]) => {
+    const product = menu.products.find((p) => p.id === l.id);
+    if (!product || !product.available || !(l.qty > 0)) return null;
+    let unitPrice = product.price;
+    if (product.options.length) {
+      const opt = product.options.find((o) => o.label === l.size);
+      if (!opt) return null; // that size was removed
+      unitPrice = opt.price;
+    }
+    return { key, product, size: product.options.length ? l.size : undefined, unitPrice, qty: l.qty,
+      message: product.allows_message ? l.message || '' : '' };
+  }).filter(Boolean), [box, menu.products]);
   const count = lines.reduce((s, l) => s + l.qty, 0);
 
   useEffect(() => {
     if (status !== 'ready') return;
-    const clean = Object.fromEntries(lines.map((l) => [l.product.id, l.qty]));
+    const clean = Object.fromEntries(lines.map((l) => [l.key, { id: l.product.id, size: l.size, qty: l.qty, message: l.message }]));
     try { localStorage.setItem(BOX_KEY, JSON.stringify(clean)); } catch { /* storage full or blocked */ }
   }, [lines, status]);
 
-  const add = (p) => {
-    setBox((b) => ({ ...b, [p.id]: Math.min((b[p.id] || 0) + 1, 99) }));
+  const add = (p, size) => {
+    const key = lineKey(p.id, size);
+    setBox((b) => ({ ...b, [key]: { ...b[key], id: p.id, size, qty: Math.min((b[key]?.qty || 0) + 1, 99) } }));
     setBump((n) => n + 1);
-    setToast(`${p.name} added to your box`);
+    setToast(`${p.name}${size ? ` (${size})` : ''} added to your box`);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   };
-  const setQty = (id, qty) => setBox((b) => {
+  const setQty = (key, qty) => setBox((b) => {
     const next = { ...b };
-    if (qty <= 0) delete next[id]; else next[id] = Math.min(qty, 99);
+    if (qty <= 0) delete next[key]; else next[key] = { ...next[key], qty: Math.min(qty, 99) };
     return next;
   });
+  const setMessage = (key, message) => setBox((b) => (b[key] ? { ...b, [key]: { ...b[key], message } } : b));
   const remove = (id) => setQty(id, 0);
   const clear = () => setBox({});
   const openBasket = () => { setToast(null); setBasketOpen(true); };
@@ -79,7 +97,7 @@ export default function Site() {
       <Footer />
 
       <Basket open={basketOpen} onClose={() => setBasketOpen(false)} lines={lines} settings={menu.settings}
-        setQty={setQty} remove={remove} clear={clear} />
+        setQty={setQty} setMessage={setMessage} remove={remove} clear={clear} />
 
       <div className={`toast ${toast ? 'show' : ''}`} role="status" aria-live="polite">
         <span>{toast}</span>

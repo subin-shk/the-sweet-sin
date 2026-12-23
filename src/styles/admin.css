@@ -135,3 +135,15 @@
   .adm-row{grid-template-columns:1fr}
   .adm-facts{grid-template-columns:1fr}
 }
+
+/* Sizes (cakes) */
+.adm-sizes{border:1px solid var(--line);border-radius:6px;padding:.9rem 1rem .8rem;margin:0 0 1rem;display:grid;gap:.5rem}
+.adm-sizes legend{font-size:.76rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cocoa-2);padding:0 .35rem}
+.adm-sizes.has-error{border-color:#A2302F}
+.adm-sizes .adm-link{justify-self:start}
+.adm-size-row{display:grid;grid-template-columns:1fr 1fr 36px;gap:.5rem;align-items:center}
+.adm-size-row input{font:inherit;font-size:.95rem;color:var(--cocoa);background:var(--paper);border:1px solid var(--line-strong);border-radius:var(--radius);padding:.55rem .75rem;min-height:42px;width:100%}
+.adm-size-row input:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.adm-price-note{padding-top:.75rem}
+.adm-size{color:var(--burgundy);font-weight:600}
+.adm-cake-msg{display:block;font-size:.85rem;font-style:italic;color:var(--cocoa-2);margin-top:.15rem}

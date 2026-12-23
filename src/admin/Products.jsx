@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatPrice, imageProps } from '../api.js';
 
-const SECTIONS = [['cookies', 'Cookies'], ['boxes', 'Boxes & bento']];
-const EMPTY = { name: '', description: '', section: 'cookies', price: '', tag: '', image: '', image_alt: '', available: true, visible: true };
+const SECTIONS = [['cookies', 'Cookies'], ['boxes', 'Boxes & bento'], ['cakes', 'Cakes']];
+const EMPTY = { name: '', description: '', section: 'cookies', price: '', tag: '', image: '', image_alt: '', available: true, visible: true,
+  options: [], allows_message: false };
+const CAKE_SIZES = [{ label: '1 lb', price: '' }, { label: '2 lb', price: '' }, { label: '3 lb', price: '' }];
+
+function priceSummary(p, currency) {
+  if (!p.options.length) return p.price != null ? formatPrice(p.price, currency) : <em>No price yet</em>;
+  return p.options.map((o) => `${o.label}: ${o.price != null ? formatPrice(o.price, currency) : '—'}`).join(' · ');
+}
 
 export default function Products({ call }) {
   const [items, setItems] = useState([]);
@@ -66,7 +73,7 @@ export default function Products({ call }) {
                   <div className="adm-thumb ph">{p.image && <img src={imageProps(p.image, 160, 200).src} alt="" loading="lazy" />}</div>
                   <div className="adm-pinfo">
                     <h3>{p.name} {p.tag && <span className="adm-tag">{p.tag}</span>}</h3>
-                    <p className="adm-price">{p.price != null ? formatPrice(p.price, currency) : <em>No price yet</em>}</p>
+                    <p className="adm-price">{priceSummary(p, currency)}{p.allows_message && <span className="adm-muted"> · takes a message</span>}</p>
                     <div className="adm-flags">
                       <Switch on={p.available} onClick={() => toggle(p, 'available')} label={p.available ? 'In stock' : 'Sold out'} />
                       <Switch on={p.visible} onClick={() => toggle(p, 'visible')} label={p.visible ? 'On menu' : 'Hidden'} />
@@ -108,7 +115,18 @@ function Switch({ on, onClick, label }) {
 }
 
 function Editor({ call, item, currency, onClose, onSaved }) {
-  const [f, setF] = useState(() => (item ? { ...item, price: item.price ?? '' } : EMPTY));
+  const [f, setF] = useState(() => (item
+    ? { ...item, price: item.price ?? '', options: item.options.map((o) => ({ label: o.label, price: o.price ?? '' })) }
+    : EMPTY));
+  const hasSizes = f.options.length > 0;
+  const setOption = (i, k, v) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }));
+  // Picking the Cakes section on a new item starts it with the usual sizes and a message box.
+  const setSection = (e) => {
+    const section = e.target.value;
+    setF((x) => (!item && section === 'cakes' && !x.options.length
+      ? { ...x, section, options: CAKE_SIZES, allows_message: true }
+      : { ...x, section }));
+  };
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,7 +156,11 @@ function Editor({ call, item, currency, onClose, onSaved }) {
 
   async function save(e) {
     e.preventDefault(); setBusy(true); setMsg('');
-    const body = { ...f, price: f.price === '' ? null : Number(f.price) };
+    const body = {
+      ...f,
+      price: f.price === '' || hasSizes ? null : Number(f.price),
+      options: f.options.map((o) => ({ label: o.label.trim(), price: o.price === '' ? null : Number(o.price) })),
+    };
     try {
       const saved = item
         ? await call(`/api/admin/products/${item.id}`, { method: 'PUT', body })
@@ -175,13 +197,37 @@ function Editor({ call, item, currency, onClose, onSaved }) {
             <Field label="Name" error={errors.name}><input value={f.name} onChange={set('name')} maxLength={80} required autoFocus /></Field>
             <Field label="Description"><textarea value={f.description} onChange={set('description')} rows={3} maxLength={400} /></Field>
             <div className="adm-row">
-              <Field label={`Price (${currency})`} error={errors.price} hint="Leave empty to show “Price coming soon”.">
-                <input type="number" min="0" step="any" inputMode="decimal" value={f.price} onChange={set('price')} />
-              </Field>
+              {hasSizes ? (
+                <div className="field"><span>Price</span><span className="field-hint adm-price-note">Set per size below.</span></div>
+              ) : (
+                <Field label={`Price (${currency})`} error={errors.price} hint="Leave empty to show “Price coming soon”.">
+                  <input type="number" min="0" step="any" inputMode="decimal" value={f.price} onChange={set('price')} />
+                </Field>
+              )}
               <Field label="Section">
-                <select value={f.section} onChange={set('section')}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <select value={f.section} onChange={setSection}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </Field>
             </div>
+
+            <fieldset className={`adm-sizes ${errors.options ? 'has-error' : ''}`}>
+              <legend>Sizes</legend>
+              {!hasSizes && <p className="field-hint">No sizes: the item has one price. Add sizes for things like cakes (1 lb, 2 lb…).</p>}
+              {f.options.map((o, i) => (
+                <div className="adm-size-row" key={i}>
+                  <input aria-label={`Size ${i + 1} name`} value={o.label} maxLength={24} placeholder="e.g. 1 lb" onChange={(e) => setOption(i, 'label', e.target.value)} />
+                  <input aria-label={`Size ${i + 1} price`} type="number" min="0" step="any" inputMode="decimal" value={o.price}
+                    placeholder={`Price (${currency})`} onChange={(e) => setOption(i, 'price', e.target.value)} />
+                  <button type="button" className="adm-icon" aria-label={`Remove size ${o.label || i + 1}`}
+                    onClick={() => setF((x) => ({ ...x, options: x.options.filter((_, j) => j !== i) }))}>✕</button>
+                </div>
+              ))}
+              {errors.options && <p className="field-error">{errors.options}</p>}
+              {f.options.length < 8 && (
+                <button type="button" className="adm-link" onClick={() => setF((x) => ({ ...x, options: [...x.options, { label: '', price: '' }] }))}>
+                  + Add a size
+                </button>
+              )}
+            </fieldset>
             <div className="adm-row">
               <Field label="Tag" hint="Optional, e.g. New, Signature."><input value={f.tag} onChange={set('tag')} maxLength={24} /></Field>
               <Field label="Photo description" hint="For screen readers."><input value={f.image_alt} onChange={set('image_alt')} maxLength={200} /></Field>
@@ -189,6 +235,7 @@ function Editor({ call, item, currency, onClose, onSaved }) {
             <div className="adm-checks">
               <label><input type="checkbox" checked={f.available} onChange={set('available')} /> In stock</label>
               <label><input type="checkbox" checked={f.visible} onChange={set('visible')} /> Show on the menu</label>
+              <label><input type="checkbox" checked={f.allows_message} onChange={set('allows_message')} /> Customers can add a message (for cakes)</label>
             </div>
           </div>
         </div>

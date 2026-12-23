@@ -19,7 +19,7 @@ export function openDb(dataDir) {
       id          TEXT PRIMARY KEY,
       name        TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
-      section     TEXT NOT NULL DEFAULT 'cookies',   -- 'cookies' | 'boxes'
+      section     TEXT NOT NULL DEFAULT 'cookies',   -- 'cookies' | 'boxes' | 'cakes'
       price       REAL,                              -- NULL = "Price coming soon"
       image       TEXT NOT NULL DEFAULT '',
       image_alt   TEXT NOT NULL DEFAULT '',
@@ -56,12 +56,27 @@ export function openDb(dataDir) {
     );
   `);
 
-  const count = db.prepare('SELECT COUNT(*) AS n FROM products').get().n;
-  if (count === 0) {
-    const ins = db.prepare(`INSERT INTO products (id,name,description,section,price,image,image_alt,tag,sort)
-      VALUES (@id,@name,@description,@section,@price,@image,@image_alt,@tag,@sort)`);
-    db.transaction(() => SEED_PRODUCTS.forEach((p, i) => ins.run({ price: null, tag: '', ...p, sort: i })))();
+  // Migration: sizes (options) and the "message on the cake" flag arrived with the
+  // Cakes section. Older databases get the columns plus the starter cakes, once.
+  const cols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+  const addingCakes = !cols.includes('options');
+  if (addingCakes) {
+    db.exec(`ALTER TABLE products ADD COLUMN options TEXT NOT NULL DEFAULT '[]';   -- [{label, price}]
+             ALTER TABLE products ADD COLUMN allows_message INTEGER NOT NULL DEFAULT 0;`);
   }
+
+  const ins = db.prepare(`INSERT OR IGNORE INTO products (id,name,description,section,price,image,image_alt,tag,sort,options,allows_message)
+    VALUES (@id,@name,@description,@section,@price,@image,@image_alt,@tag,@sort,@options,@allows_message)`);
+  const insertSeed = (list) => db.transaction(() => list.forEach((p, i) => ins.run({
+    price: null, tag: '', allows_message: 0, ...p, options: JSON.stringify(p.options || []), sort: i,
+  })))();
+
+  const count = db.prepare('SELECT COUNT(*) AS n FROM products').get().n;
+  const cakesSeeded = db.prepare("SELECT 1 FROM settings WHERE key = 'starter_cakes_added'").get();
+  if (count === 0) insertSeed(SEED_PRODUCTS);
+  else if (!cakesSeeded) insertSeed(SEED_PRODUCTS.filter((p) => p.section === 'cakes'));
+  // Recorded once, so deleting the starter cakes later doesn't bring them back.
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('starter_cakes_added', '1')").run();
   const insSetting = db.prepare('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, String(v));
 
