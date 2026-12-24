@@ -12,6 +12,7 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 - [Security](#security)
 - [Backups](#backups)
 - [Project layout](#project-layout)
+- [License](#license)
 
 ## What it does
 
@@ -190,3 +191,7 @@ public/         Images, app icons and the notification script
 tests/          API tests
 render.yaml     Render setup
 ```
+
+## License
+
+All rights reserved. This project is not open source: you may not use, copy, change or share it without written permission, and it does not accept contributions. See [LICENSE](LICENSE).

@@ -2,6 +2,7 @@
   "name": "the-sweet-sin",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "The Sweet Sin — online bakery storefront with ordering and an admin dashboard",
   "type": "module",
   "engines": {
