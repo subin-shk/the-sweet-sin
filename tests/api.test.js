@@ -22,6 +22,13 @@ const mailer = { configured: true, accounts: ['main: shop@example.com'], fail: 0
     catch (e) { return [{ account: this.accounts[0], ok: false, error: e.message }]; }
   } };
 
+// Stands in for Apple/Google's push services: records each notification.
+const fakePush = { sent: [], gone: new Set(),
+  async send(sub, payload) {
+    if (fakePush.gone.has(sub.endpoint)) { const e = new Error('Gone'); e.statusCode = 410; throw e; }
+    fakePush.sent.push({ endpoint: sub.endpoint, ...JSON.parse(payload) });
+  } };
+
 const inDays = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date(Date.now() + n * 86400000));
 const req = async (p, { method = 'GET', body, auth = false, form } = {}) => {
   const headers = {};
@@ -38,7 +45,7 @@ const order = (over = {}) => ({
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-test-'));
   ({ app, db } = await createApp({ dataDir, adminPassword: 'secret-pass', sessionSecret: 'x'.repeat(32), mailer, siteUrl: 'https://shop.example/', ordersPerTenMinutes: 100,
-    alertRetryDelays: [20, 20] }));
+    alertRetryDelays: [20, 20], pushSend: fakePush.send }));
   server = app.listen(0);
   server.keepAliveTimeout = 65_000; // as in index.js
   await new Promise((r) => server.once('listening', r));
@@ -470,4 +477,68 @@ test('the shop name and the line under it can be changed in admin', async () => 
   assert.equal(empty.status, 422);
   assert.ok(empty.body.fields.shop_name);
   await req('/api/admin/settings', { method: 'PUT', auth: true, body: s });
+});
+
+test('phones can turn on notifications, and get one for every new order', async () => {
+  const info = await req('/api/admin/push', { auth: true });
+  assert.equal(info.status, 200);
+  assert.ok(info.body.publicKey.length > 80, 'the server made its own push keys');
+  assert.equal((await req('/api/admin/push')).status, 401, 'needs admin');
+
+  const phone = { endpoint: 'https://web.push.apple.com/abc123', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } };
+  const laptop = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', keys: { p256dh: 'B'.repeat(87), auth: 'b'.repeat(22) } };
+  assert.equal((await req('/api/admin/push/subscribe', { method: 'POST', auth: true, body: { subscription: { endpoint: 'http://evil', keys: {} } } })).status, 422);
+  assert.equal((await req('/api/admin/push/subscribe', { method: 'POST', auth: true, body: { subscription: phone, device: 'iPhone' } })).body.devices, 1);
+  assert.equal((await req('/api/admin/push/subscribe', { method: 'POST', auth: true, body: { subscription: laptop, device: 'Mac' } })).body.devices, 2);
+  assert.equal((await req(`/api/admin/push?endpoint=${encodeURIComponent(phone.endpoint)}`, { auth: true })).body.thisDevice, true);
+
+  fakePush.sent = [];
+  const t = await req('/api/admin/push/test', { method: 'POST', auth: true, body: { endpoint: phone.endpoint } });
+  assert.deepEqual(t.body, { sent: 1, failed: 0 });
+  assert.match(fakePush.sent[0].title, /^Test from /);
+
+  fakePush.sent = [];
+  const o = await req('/api/orders', { method: 'POST', body: order({ name: 'Mina Gurung', fulfilment: 'delivery', address: 'Baneshwor, Kathmandu',
+    items: [{ id: 'classic', qty: 2 }, { id: 'chocolate-truffle-cake', qty: 1, size: '2 lb' }] }) });
+  assert.equal(o.status, 201);
+  await app.locals.lastPush;
+  assert.equal(fakePush.sent.length, 2, 'both devices notified');
+  const n = fakePush.sent[0];
+  assert.equal(n.title, 'New order from Mina Gurung');
+  assert.match(n.body, /2× Classic Chocolate Chip, 1× Chocolate Truffle Cake \(2 lb\)/);
+  assert.match(n.body, /Delivery /);
+  assert.equal(n.url, '/admin#orders');
+  assert.equal(n.tag, o.body.code);
+
+  // Push services reject big messages, so a long order is cut short.
+  fakePush.sent = [];
+  await req('/api/orders', { method: 'POST', body: order({ items: Array(50).fill({ id: 'classic', qty: 1 }) }) });
+  await app.locals.lastPush;
+  assert.match(fakePush.sent[0].body, /, and 46 more\n/);
+
+  // A phone that switched notifications off is forgotten the next time.
+  fakePush.gone.add(laptop.endpoint);
+  await req('/api/orders', { method: 'POST', body: order() });
+  await app.locals.lastPush;
+  assert.equal((await req('/api/admin/push', { auth: true })).body.devices, 1);
+
+  assert.equal((await req('/api/admin/push/unsubscribe', { method: 'POST', auth: true, body: { endpoint: phone.endpoint } })).body.devices, 0);
+});
+
+test('signing out everywhere also stops notifications', async () => {
+  const phone = { endpoint: 'https://web.push.apple.com/lost-phone', keys: { p256dh: 'B'.repeat(87), auth: 'c'.repeat(22) } };
+  await req('/api/admin/push/subscribe', { method: 'POST', auth: true, body: { subscription: phone, device: 'iPhone' } });
+  await req('/api/admin/logout-all', { method: 'POST', auth: true });
+  cookie = (await req('/api/admin/login', { method: 'POST', body: { password: 'secret-pass' } })).res.headers.get('set-cookie').split(';')[0];
+  assert.equal((await req('/api/admin/push', { auth: true })).body.devices, 0);
+});
+
+test('the admin can be installed as a phone app', async () => {
+  const r = await fetch(base + '/admin.webmanifest');
+  assert.match(r.headers.get('content-type'), /manifest\+json/);
+  const m = await r.json();
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.start_url, '/admin#orders');
+  assert.match(m.name, / Orders$/);
+  assert.ok(m.icons.some((i) => i.sizes === '512x512'));
 });

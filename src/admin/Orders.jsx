@@ -1,3 +1,4 @@
+import NotifyCard from './NotifyCard.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { formatPrice } from '../api.js';
 
@@ -40,8 +41,14 @@ export default function Orders({ call, onNewCount }) {
   useEffect(() => {
     setState('loading'); load();
     const t = setInterval(load, 30000); // pick up new orders without a refresh
-    return () => clearInterval(t);
+    // Also refresh when the app comes back to the front, or a notification is tapped.
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    const onMessage = (e) => e.data?.type === 'refresh-orders' && load();
+    document.addEventListener('visibilitychange', onVisible);
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); navigator.serviceWorker?.removeEventListener('message', onMessage); };
   }, [load]);
+  const [hideNotify, setHideNotify] = useState(() => localStorage.getItem('tss-hide-notify') === '1');
 
   const update = async (id, patch) => {
     const updated = await call(`/api/admin/orders/${id}`, { method: 'PATCH', body: patch });
@@ -57,6 +64,7 @@ export default function Orders({ call, onNewCount }) {
         <h1>Orders</h1>
         <button className="btn btn-ghost adm-sm" type="button" onClick={load}>Refresh</button>
       </div>
+      {!hideNotify && <NotifyCard call={call} compact onDismiss={() => { localStorage.setItem('tss-hide-notify', '1'); setHideNotify(true); }} />}
       <div className="adm-filters" role="tablist" aria-label="Filter orders by status">
         {[...STATUSES, ['all', 'All']].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>

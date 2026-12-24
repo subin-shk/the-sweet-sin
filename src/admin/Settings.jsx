@@ -1,3 +1,4 @@
+import NotifyCard from './NotifyCard.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import Wordmark from '../Wordmark.jsx';
 import { FONT_STYLES, bodyFont, fontStyle, headingFont, loadFonts } from '../brand.js';
@@ -107,12 +108,13 @@ export default function Settings({ call, onBrand }) {
         </fieldset>
 
         <fieldset>
-          <legend>Order emails</legend>
+          <legend>Order alerts</legend>
+          <NotifyCard call={call} />
           {!f.email_configured ? (
             <p className="adm-callout">Order emails aren't switched on yet. Ask the person who set up your website to turn them on.
               Until then, new orders still show up in the Orders tab.</p>
           ) : null}
-          <label className="field"><span>Email me new orders at</span>
+          <label className="field"><span>Also email new orders to</span>
             <input value={f.notify_email} onChange={set('notify_email')} placeholder="you@gmail.com" maxLength={300} inputMode="email" />
             <span className="field-hint">You'll get an email the moment someone orders. To send to two people, put a comma between the addresses.</span></label>
           {f.email_configured && (

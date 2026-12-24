@@ -6,6 +6,7 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
+import { createPush } from './push.js';
 import { FONT_STYLES } from '../src/brand.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
@@ -29,8 +30,9 @@ const MAX_UPLOAD_MB = 5;
  * database (Turso); without them a local file in dataDir is used.
  */
 export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8,
-  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000], trustProxy = 1 }) {
+  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000], trustProxy = 1, pushSend } = {}) {
   const db = await openDb({ dataDir, url: databaseUrl, authToken: databaseToken });
+  const push = await createPush(db, pushSend ? { send: pushSend } : {});
   // "Sign out on all devices" counter. Kept in memory for speed (there is one server)
   // and saved to the database so it survives restarts.
   let epoch = (await db.get("SELECT value FROM settings WHERE key = 'session_epoch'"))?.value ?? '0';
@@ -92,6 +94,17 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
         return new Promise((resolve) => setTimeout(resolve, delay).unref?.()).then(() => sendOrderAlert(order, attempt + 1));
       });
   }
+  // What a new-order notification says: short enough for a lock screen.
+  const orderPush = (o, currency) => {
+    const shown = o.items.slice(0, 4).map((l) => `${l.qty}× ${l.name}${l.size ? ` (${l.size})` : ''}`);
+    const more = o.items.length - shown.length;
+    // Push services reject messages over about 4 KB, so long orders are cut short.
+    const items = shown.join(', ') + (more > 0 ? `, and ${more} more` : '');
+    const when = new Date(o.preferred_date + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    const total = o.total != null ? ` · ${currency ? currency + ' ' : ''}${Number(o.total).toLocaleString('en-IN')}` : '';
+    return { title: `New order from ${o.customer_name}`, body: `${items}\n${o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} ${when}${total}`,
+      url: '/admin#orders', tag: o.code };
+  };
   const rowToProduct = (r) => ({
     id: r.id, name: r.name, description: r.description, section: r.section, price: r.price,
     image: r.image, image_alt: r.image_alt, tag: r.tag,
@@ -169,6 +182,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       VALUES (?,?,?,?,?,?,?,?,?,?)`, [code, name, phone, email, fulfilment, fulfilment === 'delivery' ? address : '', date, notes, JSON.stringify(lines), total]);
     const saved = await db.get('SELECT * FROM orders WHERE code = ?', [code]);
     app.locals.lastAlert = sendOrderAlert(rowToOrder(saved));
+    app.locals.lastPush = push.notify(orderPush(rowToOrder(saved), settings.currency)).catch((e) => console.error('[push]', e.message));
     res.status(201).json({ code, total, items: lines });
   });
 
@@ -181,6 +195,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   });
   app.post('/api/admin/logout', (req, res) => { auth.clear(res); res.json({ ok: true }); });
   app.post('/api/admin/logout-all', auth.requireAdmin, async (req, res) => {
+    await push.clear(); // a lost phone shouldn't keep getting customers' details
     await db.run(`INSERT INTO settings (key, value) VALUES ('session_epoch', ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(Number(epoch) + 1)]);
     auth.signOutEverywhere(res);
@@ -318,6 +333,31 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     imageCache.delete(url.slice('/uploads/'.length));
   }
 
+  /* phone notifications */
+  admin.get('/push', async (req, res) => {
+    const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
+    res.json({ publicKey: push.publicKey, devices: await push.count(), thisDevice: endpoint ? await push.has(endpoint) : false });
+  });
+  const validSub = (s) => s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000
+    && typeof s.keys?.p256dh === 'string' && s.keys.p256dh.length < 200 && typeof s.keys?.auth === 'string' && s.keys.auth.length < 100;
+  admin.post('/push/subscribe', async (req, res) => {
+    const sub = req.body?.subscription;
+    if (!validSub(sub)) return res.status(422).json({ error: "This device's notification details look wrong. Try again." });
+    await push.subscribe(sub, str(req.body.device, 60), `https://${req.get('host')}`);
+    res.status(201).json({ ok: true, devices: await push.count() });
+  });
+  admin.post('/push/unsubscribe', async (req, res) => {
+    if (typeof req.body?.endpoint === 'string') await push.unsubscribe(req.body.endpoint);
+    res.json({ ok: true, devices: await push.count() });
+  });
+  admin.post('/push/test', async (req, res) => {
+    const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : undefined;
+    const s = await getSettings();
+    const r = await push.notify({ title: `Test from ${s.shop_name || 'your shop'}`, body: 'Notifications are working. New orders will show up like this.', url: '/admin#orders', tag: 'test' }, endpoint);
+    if (!r.sent) return res.status(502).json({ error: "The notification couldn't be delivered. Turn notifications off and on again on this phone." });
+    res.json(r);
+  });
+
   /* settings */
   admin.get('/settings', async (req, res) => res.json(await adminSettings()));
   admin.post('/settings/test-email', async (req, res) => {
@@ -381,8 +421,26 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
     }).send(img.data);
   });
+  // Makes /admin installable as a phone app ("Add to Home Screen").
+  app.get('/admin.webmanifest', async (req, res) => {
+    const s = await getSettings();
+    const name = s.shop_name || 'The Sweet Sin';
+    res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
+      name: `${name} Orders`, short_name: 'Orders', id: '/admin', start_url: '/admin#orders', scope: '/admin',
+      display: 'standalone', background_color: '#FAF5EC', theme_color: '#6B1F2E',
+      icons: [
+        { src: '/icons/admin-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icons/admin-512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/admin-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    }));
+  });
   if (distDir && fs.existsSync(distDir)) {
-    app.use(express.static(distDir, { index: false, maxAge: '1h' }));
+    app.use(express.static(distDir, {
+      index: false, maxAge: '1h',
+      // The notification script must update as soon as a new version is deployed.
+      setHeaders: (res, file) => { if (file.endsWith('admin-sw.js')) res.set('Cache-Control', 'no-cache'); },
+    }));
     const indexHtml = path.join(distDir, 'index.html');
     app.get('/{*path}', (req, res) => res.sendFile(indexHtml));
   }

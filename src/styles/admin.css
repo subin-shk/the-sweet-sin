@@ -293,3 +293,22 @@
   .adm-contact .btn{flex:1;justify-content:center}
 }
 .adm-contact .btn{white-space:nowrap;padding-left:1rem;padding-right:1rem}
+
+/* ---- Phone notifications card ---- */
+.adm-notify{border:1px solid var(--line);border-radius:12px;background:var(--cream);padding:1rem 1.1rem;margin:0 0 1.2rem;font-size:.92rem;line-height:1.55;color:var(--cocoa-2)}
+.adm-notify.compact{background:var(--blush-soft);border-color:rgba(107,31,46,.2)}
+.adm-notify.s-on{background:rgba(78,122,85,.08);border-color:rgba(78,122,85,.3)}
+.adm-notify-head{display:flex;align-items:flex-start;gap:.75rem}
+.adm-notify-head>div{flex:1;min-width:0}
+.adm-notify h3{font-family:var(--sans);font-size:1rem;font-weight:600;color:var(--cocoa);margin:.1rem 0 .2rem}
+.adm-notify p{margin:.4rem 0}
+.adm-notify-head p{margin:0}
+.adm-notify-icon{flex:none;width:26px;height:26px;color:var(--burgundy)}
+.adm-notify.s-on .adm-notify-icon{color:#3A5E40}
+.adm-notify-x{flex:none;width:32px;height:32px}
+.adm-notify-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:.8rem}
+.adm-notify .adm-msg{margin:.6rem 0 0}
+.adm-steps{margin:.5rem 0;padding-left:1.3rem;display:grid;gap:.45rem}
+.adm-steps b{color:var(--cocoa)}
+.adm-inline-icon{width:18px;height:18px;vertical-align:-3px;color:#0A7AFF}
+@media (max-width:560px){.adm-notify-actions .btn{flex:1;justify-content:center}}

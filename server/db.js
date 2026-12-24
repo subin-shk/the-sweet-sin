@@ -77,6 +77,16 @@ export async function openDb({ dataDir, url, authToken } = {}) {
       value TEXT NOT NULL
     );
 
+    -- Phones that get a notification for every new order (see push.js).
+    CREATE TABLE IF NOT EXISTS push_subs (
+      endpoint   TEXT PRIMARY KEY,
+      p256dh     TEXT NOT NULL,
+      auth       TEXT NOT NULL,
+      device     TEXT NOT NULL DEFAULT '',
+      site       TEXT NOT NULL DEFAULT '',             -- the shop's https address, sent to push services
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Uploaded photos live in the database too, so nothing is lost when the
     -- server's own disk is wiped.
     CREATE TABLE IF NOT EXISTS images (
