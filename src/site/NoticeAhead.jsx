@@ -1,4 +1,4 @@
-/** "Order at least N days ahead": shown wherever a customer decides when to order. */
+/** "Order at least N days ahead": shown in the basket. */
 export default function NoticeAhead({ days, className = '' }) {
   if (!(days > 0)) return null;
   return (

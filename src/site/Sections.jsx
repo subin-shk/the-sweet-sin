@@ -1,4 +1,3 @@
-import NoticeAhead from './NoticeAhead.jsx';
 import Wordmark from '../Wordmark.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
@@ -184,7 +183,7 @@ export function Story({ brand }) {
 }
 
 /* ---------------- How to order ---------------- */
-export function OrderSection({ onOpenBasket, noticeDays }) {
+export function OrderSection({ onOpenBasket }) {
   return (
     <section className="section order" id="order" aria-labelledby="order-title">
       <div className="wrap order-grid">
@@ -200,7 +199,6 @@ export function OrderSection({ onOpenBasket, noticeDays }) {
             <li>Pick pickup or delivery and a date.</li>
             <li>We call to confirm. Pay on pickup or delivery.</li>
           </ol>
-          <NoticeAhead days={noticeDays} />
           <div className="order-actions">
             <a className="btn btn-primary" href="#menu">Choose treats <ArrowIcon /></a>
             <button className="btn btn-ghost" type="button" onClick={onOpenBasket} aria-haspopup="dialog" aria-controls="basket">View your box</button>

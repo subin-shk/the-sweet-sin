@@ -99,11 +99,11 @@ export default function Site() {
       <main id="main">
         <Hero />
         <Band names={menu.products.map((p) => p.name)} />
-        <Menu products={menu.products} currency={menu.settings.currency} noticeDays={menu.settings.min_notice_days} onAdd={add}
+        <Menu products={menu.products} currency={menu.settings.currency} onAdd={add}
           loading={status === 'loading'} error={status === 'error'} onRetry={load} />
         <Texture />
         <Story brand={brand} />
-        <OrderSection onOpenBasket={openBasket} noticeDays={menu.settings.min_notice_days} />
+        <OrderSection onOpenBasket={openBasket} />
         <Contact settings={menu.settings} />
       </main>
       <Footer brand={brand} />
