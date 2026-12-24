@@ -1,122 +1,192 @@
 # The Sweet Sin
 
-Online bakery storefront with ordering and an admin dashboard.
+An online bakery shop with ordering, plus an admin dashboard to run it from a phone.
 
-- **Shop** (`/`): the menu, a basket ("your box"), and checkout. Customers give their name, phone, pickup or delivery, and a date. There is no online payment: you call to confirm, and they pay on pickup or delivery.
-- **Admin** (`/admin`): sign in with the admin password to:
-  - see new orders and move them through *New → Confirmed → Ready → Completed* (or *Cancelled*), set the final total, and keep private notes
-  - add, edit, reorder, hide or delete menu items, upload photos, set prices, tags, and mark items sold out
-  - change contact details (Instagram, WhatsApp, email), currency, the delivery note, and pause ordering
-  - get an email for every new order (Settings → Order alerts)
+**Live:** [the-sweet-sin.onrender.com](https://the-sweet-sin.onrender.com)
 
-Built with React + Vite (frontend), Express (API), and SQLite / Turso (database).
+- [What it does](#what-it-does)
+- [Run it locally](#run-it-locally)
+- [Go live for free](#go-live-for-free)
+- [Order alerts](#order-alerts)
+- [Settings reference](#settings-reference)
+- [Security](#security)
+- [Backups](#backups)
+- [Project layout](#project-layout)
+
+## What it does
+
+**Shop (`/`).** Customers browse the menu, fill a basket and check out with their name, phone, pickup or delivery, and a date. There is no online payment: you call to confirm, and they pay on pickup or delivery.
+
+**Admin (`/admin`).** One password opens three tabs:
+
+- **Orders:** move each order through *New → Confirmed → Ready → Completed*, or cancel it. Call or WhatsApp the customer, set the final total, and keep private notes.
+- **Menu items:** add, edit, reorder, hide or delete items. Upload photos, set prices and sizes, and mark things sold out.
+- **Settings:** change the shop name, fonts, contact details, currency, delivery note and how many days ahead customers must order. You can also pause ordering and set up order alerts.
+
+**Built with** React and Vite, Express 5, and SQLite (a local file in development, hosted on Turso when live).
 
 ## Run it locally
 
-Needs Node.js 22.9 or newer.
+You need Node.js 22.9 or newer.
 
 ```bash
-npm install
+git clone https://github.com/subin-shk/the-sweet-sin.git
+cd the-sweet-sin
+npm install --include=dev
 npm run dev
 ```
 
 - Shop: http://localhost:5173
-- Admin: http://localhost:5173/admin (password `sweetsin` in development, unless you set one in `.env`)
+- Admin: http://localhost:5173/admin (the password is `sweetsin` unless `.env` sets another)
 
-## Go live (free)
+It works without a `.env` file. The database is created in `data/` with a starting menu. To change any settings, copy `.env.example` to `.env`, then edit or remove every example value.
 
-The shop runs on **Render**'s free plan, with everything it stores (menu, orders, settings, photos) in a free **Turso** database. Order alerts are emailed through **Brevo**'s free plan. None of the three asks for a card.
+> **Careful:** if `.env` contains the live `DATABASE_URL`, your local copy reads and changes the real shop's data.
 
-Free Render servers wipe their own disk on every restart, which is why the data lives in Turso. They also block ordinary email sending (SMTP), which is why alerts go through Brevo's web API.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the API and the site, reloading as you edit |
+| `npm test` | Runs the API tests |
+| `npm run build` | Builds the site into `dist/` |
+| `npm start` | Serves the API and the built site on one port |
 
-### 1. Database (Turso)
+## Go live for free
 
-1. Sign up at https://turso.tech (signing in with GitHub is easiest).
-2. Create a database. Pick a location near Nepal, such as Mumbai or Singapore.
-3. Copy two things from the database page:
-   - its **URL**, which starts with `libsql://`
-   - a **token**: create one there (**Create token**, with read and write access)
+The setup uses three free plans:
 
-The first time the shop starts, it fills the empty database with the starting menu.
+| Service | Used for | Why |
+|---|---|---|
+| [Render](https://render.com) | Running the site | Reads its setup from `render.yaml` |
+| [Turso](https://turso.tech) | Menu, orders, settings and photos | Render's free servers wipe their disk on every restart |
+| [Brevo](https://www.brevo.com) | Order alert emails (optional) | Render's free plan blocks normal email sending (SMTP) |
 
-### 2. Order alert emails (Brevo)
+### 1. Create the database (Turso)
 
-1. Sign up at https://www.brevo.com with the email address that should send the alerts.
-2. Under **Senders, domains & dedicated IPs → Senders**, add that address and confirm the code Brevo emails you.
-3. Under **SMTP & API → API keys**, create an API key and copy it.
+1. Sign up and create a database, in a location near your customers.
+2. Copy its **URL**, which starts with `libsql://`.
+3. Create a **token** with read and write access, and copy it.
 
-### 3. The site (Render)
+The shop adds the starting menu the first time it runs.
 
-1. Sign up at https://render.com with your GitHub account.
-2. Choose **New → Blueprint**, then pick this repository. Render reads `render.yaml` and asks for:
-   - `ADMIN_PASSWORD`: a password only you know, at least 12 characters
-   - `DATABASE_URL` and `DATABASE_AUTH_TOKEN`: from step 1
-   - `BREVO_API_KEY`: from step 2
-   - `BREVO_FROM`: e.g. `The Sweet Sin <you@gmail.com>`, using the address you confirmed in Brevo
-   - `SITE_URL`: leave it empty for now
-3. Press **Apply**. The first build takes a few minutes. Your shop is then live at an address like `https://the-sweet-sin.onrender.com`.
-4. Put that address in `SITE_URL` (**Environment** tab), so alert emails link back to admin. Saving restarts the shop.
-5. Open `/admin`, sign in, go to **Settings → Order alerts**, enter the address that should receive orders, save, and press **Send test email**. If it doesn't arrive, check spam and mark it "Not spam".
+### 2. Set up email (Brevo)
 
-Every push to GitHub redeploys the site by itself.
+1. Sign up, then add the address that will send the alerts as a **sender** and confirm it.
+2. Create an **API key** under **SMTP & API**, and copy it.
 
-### Keep it awake (recommended)
+### 3. Deploy the site (Render)
 
-A free Render server goes to sleep after 15 minutes without visitors. The next visitor then waits up to a minute for the shop to load. To avoid that, have a free monitor visit it every 10 minutes:
+1. Sign up with the GitHub account that can access this repository.
+2. Choose **New → Blueprint** and pick the repository.
+3. Fill in the values Render asks for:
 
-1. Sign up at https://cron-job.org (free).
-2. Create a job for `https://<your-address>/api/health`, every 10 minutes.
+   | Name | Value |
+   |---|---|
+   | `ADMIN_PASSWORD` | A password only you know, at least 12 characters |
+   | `DATABASE_URL`, `DATABASE_AUTH_TOKEN` | From step 1 |
+   | `BREVO_API_KEY` | From step 2 |
+   | `BREVO_FROM` | `The Sweet Sin <you@example.com>`, using your confirmed sender |
+   | `SITE_URL` | Leave empty for now |
 
-Render's free plan includes 750 hours a month, which is enough to stay awake all month for this one site.
+4. Press **Apply** and wait for the first build.
+5. Copy the shop's new address into `SITE_URL` on the **Environment** tab. Alert emails use it to link to admin.
 
-### Your own domain (optional)
+### 4. Finish in admin
 
-In Render, open **Settings → Custom domains**, add the domain and follow its DNS steps. Then update `SITE_URL`.
+1. Open `/admin` and sign in.
+2. Under **Menu items**, add your prices. Items without one show as "Price coming soon".
+3. Under **Settings**, fill in your contact details and [turn on order alerts](#order-alerts).
 
-### Running somewhere else
+### Publishing changes
 
-The same code runs on any Node 22 host. Leave out `DATABASE_URL` and it keeps a local database file in `DATA_DIR`, which must then be on a disk that survives restarts (a VPS, or a paid plan with a disk or volume). Build and start with:
+With **Settings → Auto-Deploy** set to **On Commit**, Render publishes every push. If a push doesn't appear, use **Manual Deploy → Deploy latest commit**.
+
+### Keep it awake
+
+Free Render servers sleep after 15 minutes without visitors, and the next visitor waits up to a minute. To avoid that, use a free monitor such as [cron-job.org](https://cron-job.org) to visit `https://<your-address>/api/health` every 10 minutes.
+
+### Use your own domain
+
+Add it in Render under **Settings → Custom Domains**, follow the DNS steps, then update `SITE_URL`.
+
+### Host it somewhere else
+
+Any host with Node.js 22.9 or newer works:
 
 ```bash
-npm install --include=dev   # the build tools are dev dependencies
+npm ci --include=dev
 npm run build
 NODE_ENV=production npm start
 ```
 
-`ADMIN_PASSWORD` (12+ characters) and `SESSION_SECRET` (32+ characters) are required in production. See `.env.example` for all settings.
+Set `ADMIN_PASSWORD` and `SESSION_SECRET` first; the server won't start in production without them. If you leave out `DATABASE_URL`, make sure `DATA_DIR` is on a disk that survives restarts.
 
-### Order alerts: more about email
+## Order alerts
 
-- **Gmail instead of Brevo** works anywhere that allows SMTP (not Render's free plan). Turn on 2-Step Verification, create an App Password at https://myaccount.google.com/apppasswords, then set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` (your Gmail), `SMTP_PASS` (the app password) and `SMTP_FROM`.
-- **Backups:** set up more than one account (`SMTP_*`, `SMTP2_*`, `SMTP3_*`, then Brevo) and each alert goes through the first one that works.
-- **Retries:** if every account fails, the server tries again after 1, 5 and 15 minutes. Either way the order is saved and waiting in admin, and errors go to the server log (Render → **Logs**).
-- **Send test email** in admin tests each account separately.
+Every order is saved in admin, even if an alert fails. Set up alerts in **Settings → Order alerts**.
 
-### Security
+### Phone notifications
 
-- Serve the site over **https** only (Render does this for you). In production the admin cookie is https-only, and browsers are told to always use https.
-- `TRUST_PROXY`: how many proxies sit in front of the server, so the rate limits see each visitor's real address. The default `1` suits Render, Railway, Fly.io or a VPS behind nginx. Use `0` if the server faces the internet directly.
-- Lost a phone, or signed in to admin on someone else's computer? **Settings → Security → Sign out on all devices.** Changing `ADMIN_PASSWORD` also signs everyone out.
-- Other websites can't send requests to the API, uploaded files are checked to be real photos, and the site sends a strict Content-Security-Policy. Wrong-password attempts, orders and API calls are rate-limited.
+Turn these on separately on each device. The server needs no extra setup.
 
-### Backups
+- **iPhone** (iOS 16.4 or newer): open `/admin` in Safari and tap **Share → Add to Home Screen**. Open the new **Orders** app, sign in, and tap **Turn on notifications**.
+- **Android or computer:** open `/admin` in a browser that supports notifications, such as Chrome, and press **Turn on notifications**.
 
-With Turso, the database dashboard keeps point-in-time backups. With a local database file, back up the `DATA_DIR` folder.
+Then press **Send me a test** to check.
+
+### Email
+
+Enter the address that should receive orders (separate several with commas), save, and press **Send me a test email**. If nothing arrives, check Spam.
+
+- **Sending through Gmail:** this works on hosts that allow SMTP, so not on Render's free plan. Create an [App Password](https://myaccount.google.com/apppasswords) and use it in the `SMTP_*` settings.
+- **Backup accounts:** the server tries `SMTP_*`, `SMTP2_*`, `SMTP3_*`, then Brevo, and stops at the first that works.
+- **Retries:** if they all fail, it tries again after 1, 5 and 15 minutes. Errors appear in the server log.
+
+## Settings reference
+
+Set these in `.env` locally, or on the **Environment** tab in Render. `.env.example` has examples.
+
+| Name | Needed | What it does |
+|---|---|---|
+| `ADMIN_PASSWORD` | In production | Admin password, at least 12 characters |
+| `SESSION_SECRET` | In production | Random text, at least 32 characters. Render generates it for you |
+| `DATABASE_URL` | On Render | Turso address. Without it, a local file is used |
+| `DATABASE_AUTH_TOKEN` | With Turso | Turso token |
+| `DATA_DIR` | No | Folder for the local database file. Default `data` |
+| `PORT` | No | API port. Default `3001` |
+| `SITE_URL` | No | The shop's public address, for links in alert emails |
+| `BREVO_API_KEY`, `BREVO_FROM` | No | Sends alert emails through Brevo |
+| `SMTP_HOST`, `_PORT`, `_USER`, `_PASS`, `_FROM` | No | Sends alert emails through SMTP. `SMTP2_*` and `SMTP3_*` are backups |
+| `TRUST_PROXY` | No | Number of proxies in front of the server. Default `1`, which suits Render. Use `0` if there are none |
+
+## Security
+
+- **Lost a phone?** Use **Settings → Security → Sign out on all devices**. This also stops notifications on every phone. Changing `ADMIN_PASSWORD` signs everyone out too.
+- **Use https.** The admin sign-in doesn't work over plain http in production. Render provides https for you.
+- **Keep secrets out of Git.** `.env` and `data/` are already ignored.
+- **Set `TRUST_PROXY` correctly.** The limits on sign-in attempts and orders rely on it to tell visitors apart.
+
+The server also blocks writes to the API from other websites, checks that uploads are real images, and sends a strict Content-Security-Policy.
+
+## Backups
+
+- **Turso:** check your plan's restore options in the Turso dashboard.
+- **Local file:** stop the server, then copy the whole `DATA_DIR` folder.
 
 ## Project layout
 
 ```
-server/        Express API, database schema (db.js), starting menu (seed.js), admin auth, email
-src/site/      The shop (React)
-src/admin/     The admin dashboard (React, loaded only on /admin)
-src/styles/    site.css (the shop's design), checkout.css, admin.css
-public/images/ Photos bundled with the site
-tests/         API tests (npm test)
-render.yaml    Free hosting setup for Render
-```
-
-## Tests
-
-```bash
-npm test
+server/         Express API
+  app.js        Routes
+  db.js         Database tables and migrations
+  seed.js       Starting menu and default settings
+  auth.js       Admin sign-in and rate limits
+  security.js   Security headers and request checks
+  mailer.js     Alert emails
+  push.js       Phone notifications
+src/site/       The shop
+src/admin/      The admin dashboard
+src/styles/     Styles for both
+public/         Images, app icons and the notification script
+tests/          API tests
+render.yaml     Render setup
 ```
