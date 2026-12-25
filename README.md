@@ -7,10 +7,11 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 - [What it does](#what-it-does)
 - [Run it locally](#run-it-locally)
 - [Go live for free](#go-live-for-free)
+- [Scheduled tasks](#scheduled-tasks)
 - [Order alerts](#order-alerts)
 - [Settings reference](#settings-reference)
-- [Security](#security)
 - [Backups](#backups)
+- [Security](#security)
 - [Project layout](#project-layout)
 - [License](#license)
 
@@ -24,8 +25,8 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 - **Menu items:** add, edit, reorder, hide or delete items. Upload photos, set prices and sizes, and mark things sold out. **Sections** renames, orders and adds menu sections.
 - **Settings**, one small page per topic:
   - *Your shop page:* name and logo, colours and lettering, words, photos, which parts show, an announcement, the link preview (for WhatsApp and Facebook), and contact details.
-  - *Orders:* pause orders, open days, holidays, days of notice, most orders per day, delivery prices (by phone, fixed, per area, free or pickup only), currency, and order alerts.
-  - *People and safety:* staff logins, backups, and signing out everywhere.
+  - *Orders:* pause orders, open days, holidays, days of notice, most orders per day, delivery prices (by phone, fixed, per area, free or pickup only), currency, order alerts, and a morning summary.
+  - *People and safety:* staff logins, saving and restoring backups, and signing out everywhere.
 
 **Built with** React and Vite, Express 5, and SQLite (a local file in development, hosted on Turso when live).
 
@@ -50,9 +51,10 @@ It works without a `.env` file. The database is created in `data/` with a starti
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the API and the site, reloading as you edit |
-| `npm test` | Runs the API tests |
+| `npm test` | Runs all the automated tests |
 | `npm run build` | Builds the site into `dist/` |
 | `npm start` | Serves the API and the built site on one port |
+| `npm run restore -- file.json` | Puts a backup into an empty database (see [Backups](#backups)) |
 
 ## Go live for free
 
@@ -92,7 +94,7 @@ The shop adds the starting menu the first time it runs.
    | `SITE_URL` | Leave empty for now |
 
 4. Press **Apply** and wait for the first build.
-5. Copy the shop's new address into `SITE_URL` on the **Environment** tab. Alert emails use it to link to admin.
+5. Copy the shop's new address into `SITE_URL` on the **Environment** tab. Alert emails and link previews use it.
 
 ### 4. Finish in admin
 
@@ -106,10 +108,10 @@ With **Settings → Auto-Deploy** set to **On Commit**, Render publishes every p
 
 ### Scheduled tasks
 
-The live server runs these by itself (`server/jobs.js`). There is nothing to set up.
+The live server runs these by itself (`server/jobs.js`). There is nothing to set up. They don't run with `npm run dev`.
 
 - **Keep awake:** free Render servers sleep after 15 minutes without visitors, so the server visits its own address every 5 minutes. One always-on service uses about 744 of Render's 750 free hours a month, so a second free service on the same account would run out.
-- **Morning summary:** at 7:00 Nepal time, a notification and email with the orders for today and tomorrow. The owner can turn it off in **Settings → Order alerts**.
+- **Morning summary:** sent at 7:00 Nepal time (see [Order alerts](#morning-summary)). If the server was down then, it goes out later, until noon.
 - **Backup reminder:** added to the owner's Monday summary when the last full backup is over 30 days old.
 
 If the server does go to sleep, it can't wake itself; the next visitor wakes it. For extra safety, have a free monitor such as [cron-job.org](https://cron-job.org) visit `https://<your-address>/api/health` every 10 minutes.
@@ -145,6 +147,10 @@ Tap **Get the app** near the top of `/admin` (also in Settings → Order alerts)
 
 Then press **Send me a test** to check.
 
+### Morning summary
+
+At 7:00 Nepal time, everyone with notifications on gets the day's orders: how much to make today and tomorrow, and how many orders still need a call. It is also emailed to the address below. Quiet days send nothing. The owner can turn it off in **Settings → Order alerts**.
+
 ### Email
 
 Enter the address that should receive orders (separate several with commas), save, and press **Send me a test email**. If nothing arrives, check Spam.
@@ -165,7 +171,7 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 | `DATABASE_AUTH_TOKEN` | With Turso | Turso token |
 | `DATA_DIR` | No | Folder for the local database file. Default `data` |
 | `PORT` | No | API port. Default `3001` |
-| `SITE_URL` | No | The shop's public address, for links in alert emails |
+| `SITE_URL` | No | The shop's public address, for alert emails, link previews and [keeping awake](#scheduled-tasks) (on Render, its own address is used for that) |
 | `BREVO_API_KEY`, `BREVO_FROM` | No | Sends alert emails through Brevo |
 | `SMTP_HOST`, `_PORT`, `_USER`, `_PASS`, `_FROM` | No | Sends alert emails through SMTP. `SMTP2_*` and `SMTP3_*` are backups |
 | `TRUST_PROXY` | No | Number of proxies in front of the server. Default `1`, which suits Render. Use `0` if there are none |
@@ -176,7 +182,7 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 
 **Settings → Backup → Restore from a backup** puts one back (owner only, up to 60 MB). It checks the file, saves a copy of the current shop to the owner's downloads, then replaces the orders, menu, photos and settings all at once. Staff logins and phones stay as they are.
 
-To restore into a different database, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
+To restore into a different database, for example after losing the first one, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
 
 Other copies: Turso's dashboard shows your plan's restore options. With a local database, stop the server and copy the whole `DATA_DIR` folder.
 
@@ -196,16 +202,25 @@ The server also blocks writes to the API from other websites, checks that upload
 server/         Express API
   app.js        Routes
   db.js         Database tables and migrations
+  settings.js   Checks and reads what admin saves
   seed.js       Starting menu and default settings
   auth.js       Admin sign-in and rate limits
   security.js   Security headers and request checks
   mailer.js     Alert emails
   push.js       Phone notifications
+  jobs.js       Scheduled tasks
+  backup.js     Saving and restoring backups
+  restore.js    The `npm run restore` command
+  share.js      Link previews and faster loading
+  rules.js      Small rules used in several places
+src/brand.js    Colour themes and fonts          (shared by the shop, admin and server)
+src/content.js  Words, photos and parts of the shop page        (shared)
+src/ordering.js Open days and delivery prices                   (shared)
 src/site/       The shop
 src/admin/      The admin dashboard
 src/styles/     Styles for both
 public/         Images, app icons and the notification script
-tests/          API tests
+tests/          Automated tests
 render.yaml     Render setup
 ```
 
