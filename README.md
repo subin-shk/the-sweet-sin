@@ -20,12 +20,12 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 
 **Admin (`/admin`).** Your password opens three tabs. You can also give staff their own passwords (**Settings → Staff logins**), which open only Orders:
 
-- **Orders:** move each order through *New → Confirmed → Ready → Completed*, or cancel it. Call or WhatsApp the customer, set the final total, and keep private notes. Each order shows who changed it.
+- **Orders:** move each order through *New → Confirmed → Ready → Completed*, or cancel it. Call or WhatsApp the customer, set the final total, and keep private notes. Each order shows who changed it. The **Baking list** adds up what to make for each day.
 - **Menu items:** add, edit, reorder, hide or delete items. Upload photos, set prices and sizes, and mark things sold out. **Sections** renames, orders and adds menu sections.
 - **Settings**, one small page per topic:
-  - *Your shop page:* name and logo, colours and lettering, words, photos, which parts show, an announcement, and contact details.
+  - *Your shop page:* name and logo, colours and lettering, words, photos, which parts show, an announcement, the link preview (for WhatsApp and Facebook), and contact details.
   - *Orders:* pause orders, open days, holidays, days of notice, most orders per day, delivery prices (by phone, fixed, per area, free or pickup only), currency, and order alerts.
-  - *People and safety:* staff logins, and signing out everywhere.
+  - *People and safety:* staff logins, backups, and signing out everywhere.
 
 **Built with** React and Vite, Express 5, and SQLite (a local file in development, hosted on Turso when live).
 
@@ -163,6 +163,12 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 | `BREVO_API_KEY`, `BREVO_FROM` | No | Sends alert emails through Brevo |
 | `SMTP_HOST`, `_PORT`, `_USER`, `_PASS`, `_FROM` | No | Sends alert emails through SMTP. `SMTP2_*` and `SMTP3_*` are backups |
 | `TRUST_PROXY` | No | Number of proxies in front of the server. Default `1`, which suits Render. Use `0` if there are none |
+
+## Backups
+
+**Settings → Backup** saves everything (orders, menu, photos, settings) to one file, or the orders for Excel. Passwords, staff logins and phones are left out.
+
+To restore, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
 
 ## Security
 

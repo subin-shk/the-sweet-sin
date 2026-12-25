@@ -1,7 +1,7 @@
 import Wordmark from '../Wordmark.jsx';
 import Rich from '../site/Rich.jsx';
 import { CUSTOM_THEME, FONT_STYLES, THEMES, bodyFont, fontStyle, headingFont, themeVars } from '../brand.js';
-import { DEFAULT_TEXT, PARTS, PHOTOS, WORDS, photoProps } from '../content.js';
+import { DEFAULT_TEXT, PARTS, PHOTOS, SHARE_FIELDS, WORDS, photoProps, shareInfo } from '../content.js';
 import { Field, PhotoPicker, Toggle } from './ui.jsx';
 
 /** Settings pages for how the shop looks. Each gets: f (the draft), set(key)(event), put(key, value), putContent(part, changes). */
@@ -114,6 +114,26 @@ export function Photos({ f, putContent, call, onBusy }) {
             shown={photoProps(f.content, x.key).src} onChange={(url) => putContent('photos', (old) => ({ ...old, [x.key]: url }))} />
         ))}
       </div>
+    </>
+  );
+}
+
+export function LinkPreview({ f, putContent, call, onBusy }) {
+  const { text } = f.content;
+  const s = shareInfo(f);
+  return (
+    <>
+      <p className="field-hint adm-fieldset-note">What people see when your shop's link is sent on WhatsApp, Instagram or Facebook.</p>
+      <div className="adm-link-card"><img src={s.image} alt="" /><div><b>{s.title}</b><p>{s.text}</p><small>{location.host}</small></div></div>
+      <PhotoPicker share call={call} onBusy={onBusy} label="Preview photo" shape="Wide photo" value={f.content.photos.share} shown={s.image}
+        resetLabel="Use your main photo" onChange={(url) => putContent('photos', (old) => ({ ...old, share: url }))} />
+      {SHARE_FIELDS.map((x) => (
+        <Field key={x.key} label={x.label}>
+          {x.rows ? <textarea rows={x.rows} value={text[x.key]} maxLength={x.max} onChange={(e) => putContent('text', { ...text, [x.key]: e.target.value })} />
+            : <input value={text[x.key]} maxLength={x.max} onChange={(e) => putContent('text', { ...text, [x.key]: e.target.value })} />}
+        </Field>
+      ))}
+      <p className="field-hint">WhatsApp and Facebook remember old previews, so a change can take a few days to show for links already sent.</p>
     </>
   );
 }

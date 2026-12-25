@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FONT_STYLES, THEMES, applyTheme, loadFonts } from '../brand.js';
 import { PARTS, PHOTOS } from '../content.js';
-import { Announce, Colours, ContactDetails, NameLogo, Parts, Photos, Words } from './SettingsLook.jsx';
+import { Announce, Colours, ContactDetails, LinkPreview, NameLogo, Parts, Photos, Words } from './SettingsLook.jsx';
 import { Alerts, Delivery, TakingOrders } from './SettingsOrders.jsx';
 import Staff from './Staff.jsx';
 
@@ -21,6 +21,19 @@ function Security({ call }) {
   );
 }
 
+function Backup() {
+  return (
+    <>
+      <p className="field-hint adm-fieldset-note">Save a copy now and then, for example once a month. These files have customers' names and phone numbers, so keep them private.</p>
+      <div className="adm-backup"><div><b>Everything</b><small>Orders, menu, photos and settings. Keep it safe: it can bring your shop back if something goes wrong.</small></div>
+        <a className="btn btn-primary adm-sm" href="/api/admin/backup/full" download>Save a full backup</a></div>
+      <div className="adm-backup"><div><b>Orders for Excel</b><small>A list of all orders that opens in Excel or Google Sheets.</small></div>
+        <a className="btn btn-ghost adm-sm" href="/api/admin/backup/orders" download>Save orders</a></div>
+      <p className="field-hint">Staff logins, passwords and phone notifications aren't included.</p>
+    </>
+  );
+}
+
 const DELIVERY = { ask: 'Agreed on the phone', free: 'Free', off: 'Pickup only', areas: 'A price for each area' };
 /** Every settings page: what it's called, what it says now (now), and which saved fields it holds (for errors). */
 const GROUPS = [
@@ -28,9 +41,10 @@ const GROUPS = [
     { id: 'name', title: 'Name and logo', Page: NameLogo, now: (s) => s.shop_name, fields: ['shop_name'] },
     { id: 'colours', title: 'Colours and lettering', Page: Colours, now: (s) => THEMES.find((t) => t.id === s.shop_theme)?.label || 'Your own colour' },
     { id: 'words', title: 'Words', Page: Words, now: () => 'Headline, story, how to order' },
-    { id: 'photos', title: 'Photos', Page: Photos, now: (s) => { const n = Object.values(s.content.photos).filter(Boolean).length; return n ? `${n} of ${PHOTOS.length} are yours` : 'Using the example photos'; } },
+    { id: 'photos', title: 'Photos', Page: Photos, now: (s) => { const n = PHOTOS.filter((x) => s.content.photos[x.key]).length; return n ? `${n} of ${PHOTOS.length} are yours` : 'Using the example photos'; } },
     { id: 'parts', title: 'Show or hide', Page: Parts, now: (s) => { const n = PARTS.filter((x) => !s.content.show[x.key]).length; return n ? `${n} hidden` : 'Everything is showing'; } },
     { id: 'announcement', title: 'Announcement', Page: Announce, now: (s) => (s.content.announcement.on ? s.content.announcement.text : 'Off'), fields: ['announcement'] },
+    { id: 'preview', title: 'Link preview', Page: LinkPreview, now: () => 'For WhatsApp and Facebook' },
     { id: 'contact', title: 'Contact details', Page: ContactDetails, now: () => 'Instagram, WhatsApp, email', fields: ['email'] },
   ]],
   ['Orders', [
@@ -40,6 +54,7 @@ const GROUPS = [
   ]],
   ['People and safety', [
     { id: 'staff', title: 'Staff logins', Page: Staff, now: () => 'Helpers who only see orders', ownSave: true },
+    { id: 'backup', title: 'Backup', Page: Backup, now: () => 'Save a copy of your shop', ownSave: true },
     { id: 'security', title: 'Security', Page: Security, now: () => 'Sign out everywhere', ownSave: true },
   ]],
 ];

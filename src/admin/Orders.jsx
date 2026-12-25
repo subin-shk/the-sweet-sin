@@ -1,3 +1,4 @@
+import Baking from './Baking.jsx';
 import NotifyCard from './NotifyCard.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { formatPrice } from '../api.js';
@@ -26,6 +27,7 @@ export default function Orders({ call, onNewCount }) {
   const [data, setData] = useState({ orders: [], counts: {} });
   const [currency, setCurrency] = useState('NPR');
   const [state, setState] = useState('loading');
+  const [view, setView] = useState('orders'); // or 'baking'
 
   const load = useCallback(async () => {
     try {
@@ -59,9 +61,16 @@ export default function Orders({ call, onNewCount }) {
     <section>
       <div className="adm-head">
         <h1>Orders</h1>
-        <button className="btn btn-ghost adm-sm" type="button" onClick={load}>Refresh</button>
+        <button className="btn btn-ghost adm-sm" type="button" onClick={load} hidden={view === 'baking'}>Refresh</button>
       </div>
       {!hideNotify && <NotifyCard call={call} compact onDismiss={() => { localStorage.setItem('tss-hide-notify', '1'); setHideNotify(true); }} />}
+      <div className="adm-view" role="group" aria-label="View">
+        {[['orders', 'Orders'], ['baking', 'Baking list']].map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>
+        ))}
+      </div>
+      {view === 'baking' && <Baking call={call} />}
+      {view === 'orders' && <>
       <div className="adm-filters" role="tablist" aria-label="Filter orders by status">
         {[...STATUSES, ['all', 'All']].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>
@@ -78,6 +87,7 @@ export default function Orders({ call, onNewCount }) {
       <div className="adm-orders">
         {data.orders.map((o) => <OrderCard key={o.id} o={o} currency={currency} call={call} onUpdate={update} />)}
       </div>
+      </>}
     </section>
   );
 }

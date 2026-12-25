@@ -38,14 +38,14 @@ export function Choices({ name, value, onChange, options, label }) {
  * A photo with "Change photo". `shown` is what customers see now (the owner's upload or
  * the original); onChange gets the new address, or '' to go back to the original.
  */
-export function PhotoPicker({ call, value, shown, label, shape, onChange, onBusy, logo, resetLabel = 'Use the original' }) {
+export function PhotoPicker({ call, value, shown, label, shape, onChange, onBusy, logo, share, resetLabel = 'Use the original' }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pick = async (file) => {
     if (!file) return;
     setBusy(true); onBusy?.(true); setError('');
-    try { onChange(await uploadPhoto(call, file, logo ? { maxSide: 800, keepClear: true } : {})); }
+    try { onChange(await uploadPhoto(call, file, logo ? { maxSide: 800, keepClear: true } : share ? { maxSide: 1200, jpeg: true } : {})); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); onBusy?.(false); if (input.current) input.current.value = ''; }
   };
@@ -78,9 +78,10 @@ export async function uploadPhoto(call, file, options) {
  * ~800px (1600px on sharp screens), so scale down and re-encode before uploading:
  * faster uploads, a faster shop, and a small database. Falls back to the original
  * file if the browser can't decode it or the result isn't actually smaller.
- * keepClear keeps see-through areas (logos), which JPEG can't.
+ * keepClear keeps see-through areas (logos), which JPEG can't. jpeg always makes a JPEG,
+ * the one kind every app can show in a link preview.
  */
-async function shrinkPhoto(file, { maxSide = 1600, keepClear = false } = {}) {
+async function shrinkPhoto(file, { maxSide = 1600, keepClear = false, jpeg = false } = {}) {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -90,9 +91,9 @@ async function shrinkPhoto(file, { maxSide = 1600, keepClear = false } = {}) {
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close?.();
     const encode = (type) => new Promise((res) => canvas.toBlob(res, type, keepClear ? 0.92 : 0.82));
-    let blob = await encode('image/webp');
+    let blob = jpeg ? null : await encode('image/webp');
     if (!blob || blob.type !== 'image/webp') blob = await encode(keepClear ? 'image/png' : 'image/jpeg');
-    if (!blob || blob.size >= file.size) return file;
+    if (!blob || (blob.size >= file.size && !jpeg)) return file;
     const ext = blob.type.split('/')[1].replace('jpeg', 'jpg');
     return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
   } catch {

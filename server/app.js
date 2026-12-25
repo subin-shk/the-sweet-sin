@@ -3,11 +3,15 @@ import multer from 'multer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { openDb } from './db.js';
 import { checkPassword, createAuth, hashPassword, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
 import { themeVars } from '../src/brand.js';
+import { shareTags } from './share.js';
+import { fullBackup, ordersCsv } from './backup.js';
 import { dateProblem, deliveryFee } from '../src/ordering.js';
 import { dailyLimit, emailList, noticeDays, parse, publicSettings, readSections, readSettings, sectionsOf, str } from './settings.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
@@ -232,7 +236,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
   // Staff may only use what's listed here; anything else, including routes added later, is the owner's.
-  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/], ['GET', /^\/orders\/[^/]+\/history$/],
+  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/], ['GET', /^\/orders\/[^/]+\/history$/], ['GET', /^\/baking$/],
     ['GET', /^\/push$/], ['POST', /^\/push\/(subscribe|unsubscribe|test)$/]];
   admin.use((req, res, next) => {
     if (req.user.role === 'owner' || STAFF_CAN.some(([m, p]) => m === req.method && p.test(req.path))) return next();
@@ -319,6 +323,37 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   });
   admin.get('/orders/:id/history', async (req, res) => {
     res.json(await db.all('SELECT who, what, at FROM order_events WHERE order_id = ? ORDER BY id DESC LIMIT 50', [req.params.id]));
+  });
+
+  /* What to bake: new and confirmed orders, added up per day. Unfinished ones from past days stay until dealt with. */
+  admin.get('/baking', async (req, res) => {
+    const days = new Map();
+    for (const o of (await db.all("SELECT * FROM orders WHERE status IN ('new', 'confirmed') ORDER BY preferred_date, id")).map(rowToOrder)) {
+      if (!days.has(o.preferred_date)) days.set(o.preferred_date, { date: o.preferred_date, unconfirmed: 0, orders: [], items: new Map() });
+      const day = days.get(o.preferred_date);
+      if (o.status === 'new') day.unconfirmed++;
+      day.orders.push({ code: o.code, name: o.customer_name, fulfilment: o.fulfilment, status: o.status, notes: o.notes, items: o.items.map(({ name, size, qty }) => ({ name, size, qty })) });
+      for (const l of o.items) {
+        const key = `${l.name}|${l.size || ''}`;
+        const item = day.items.get(key) || { name: l.name, size: l.size || '', qty: 0, messages: [] };
+        item.qty += l.qty;
+        if (l.message) item.messages.push({ text: l.message, qty: l.qty });
+        day.items.set(key, item);
+      }
+    }
+    res.json({ today: shopDate(), days: [...days.values()].map((d) => ({ ...d, items: [...d.items.values()].sort((a, b) => a.name.localeCompare(b.name) || a.size.localeCompare(b.size, 'en', { numeric: true })) })) });
+  });
+
+  /* backups (owner only) */
+  const download = (res, type, name) => res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  admin.get('/backup/orders', async (req, res) => {
+    const csv = await ordersCsv(db);
+    download(res, 'text/csv; charset=utf-8', `orders-${shopDate()}.csv`).send(csv);
+  });
+  admin.get('/backup/full', async (req, res) => {
+    download(res, 'application/json; charset=utf-8', `shop-backup-${shopDate()}.json`);
+    // If it fails half way the connection is cut, so the browser reports a failed download, not a finished one.
+    await pipeline(Readable.from(fullBackup(db)), res).catch((e) => console.error('[backup]', e.message));
   });
 
   /* products */
@@ -533,7 +568,8 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     app.get('/{*path}', (req, res) => {
       const shop = publicSettings(look, shopDate());
       const json = JSON.stringify(shop).replace(/</g, '\\u003c');
-      res.set('Cache-Control', 'no-cache').type('html').send(indexHtml
+      const site = (siteUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+      res.set('Cache-Control', 'no-cache').type('html').send(shareTags(indexHtml, shop, site)
         .replace(/(<meta name="theme-color" content=")[^"]*/, (m, start) => start + themeVars(shop.shop_theme, shop.shop_color)['--cream'])
         .replace('<div id="root">', () => `<script type="application/json" id="shop-settings">${json}</script>\n<div id="root">`));
     });

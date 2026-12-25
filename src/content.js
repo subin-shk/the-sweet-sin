@@ -46,7 +46,12 @@ export const WORDS = [
     f('contact_text', 'Text', "Send a message and we'll get back to you.", 200, OPTIONAL),
   ] },
 ];
-const FIELDS = WORDS.flatMap((g) => g.fields);
+// What people see when the shop's link is shared. It has its own settings page.
+export const SHARE_FIELDS = [
+  f('share_title', 'Title, after your shop name', 'Soft-baked cookies and desserts, ordered online', 70),
+  f('share_text', 'Description', 'An online bakery for thick, soft-baked cookies, tiramisu, brownies and bento cheesecakes.', 200, { rows: 2 }),
+];
+const FIELDS = [...WORDS.flatMap((g) => g.fields), ...SHARE_FIELDS];
 export const DEFAULT_TEXT = Object.fromEntries(FIELDS.map((x) => [x.key, x.value]));
 
 const p = (key, label, shape, id, w, h, alt) => ({ key, label, shape, id, w, h, alt });
@@ -60,6 +65,8 @@ export const PHOTOS = [
   p('story_small', 'Our Story, small photo', 'Upright photo', '1506184341422-6cc152ae474b', 500, 667, 'Scoops of chocolate chip cookie dough lined up on a tray, ready for the oven'),
   p('order', 'How to order photo', 'Square photo', '1622467827417-bbe2237067a9', 800, 800, 'An open kraft box filled with assorted soft cookies'),
 ];
+
+const PHOTO_KEYS = [...PHOTOS.map((x) => x.key), 'share'];
 
 export const PARTS = [
   { key: 'badge', label: 'Round photo badge', about: 'The small spinning circle on the main photo (not shown on phones).' },
@@ -75,7 +82,7 @@ export function fullContent(saved) {
   const c = saved && typeof saved === 'object' ? saved : {};
   return {
     text: { ...DEFAULT_TEXT, ...c.text },
-    photos: Object.fromEntries(PHOTOS.map(({ key }) => [key, c.photos?.[key] || ''])), // '' = the original photo
+    photos: Object.fromEntries(PHOTO_KEYS.map((key) => [key, c.photos?.[key] || ''])), // '' = the original photo
     show: Object.fromEntries(PARTS.map(({ key }) => [key, c.show?.[key] !== false])),
     logo: c.logo || '',
     announcement: { on: !!c.announcement?.on, text: c.announcement?.text || '' },
@@ -99,7 +106,7 @@ export function cleanContent(input, saved) {
   const ann = { ...old.announcement, ...input.announcement };
   return {
     text,
-    photos: Object.fromEntries(PHOTOS.map(({ key }) => [key, upload(input.photos?.[key] ?? old.photos[key])]).filter(([, v]) => v)),
+    photos: Object.fromEntries(PHOTO_KEYS.map((key) => [key, upload(input.photos?.[key] ?? old.photos[key])]).filter(([, v]) => v)),
     show: Object.fromEntries(PARTS.map(({ key }) => [key, !!(input.show?.[key] ?? old.show[key])]).filter(([, v]) => !v)),
     logo: upload(input.logo ?? old.logo),
     announcement: { on: !!ann.on, text: typeof ann.text === 'string' ? ann.text.replace(/\s+/g, ' ').trim().slice(0, 140) : '' },
@@ -113,6 +120,15 @@ export function photoProps(content, key) {
   if (content.photos[key]) return { ...size, src: content.photos[key], alt: x.alt ? 'A photo of our baking' : '' };
   const at = (w) => `https://images.unsplash.com/photo-${x.id}?auto=format&fit=crop&w=${w}&h=${Math.round((w * x.h) / x.w)}&q=76`;
   return { ...size, src: at(x.w), alt: x.alt, srcSet: x.w >= 900 ? [560, 900, 1300].map((w) => `${at(w)} ${w}w`).join(', ') : undefined };
+}
+
+/** The link preview: the owner's preview photo, else their main photo, else the original. */
+export function shareInfo({ shop_name, content }) {
+  return {
+    title: `${shop_name} — ${content.text.share_title}`,
+    text: content.text.share_text,
+    image: content.photos.share || content.photos.hero || `https://images.unsplash.com/photo-${PHOTOS[0].id}?auto=format&fit=crop&w=1200&h=630&fm=jpg&q=75`,
+  };
 }
 
 export const DEFAULT_SECTIONS = [
