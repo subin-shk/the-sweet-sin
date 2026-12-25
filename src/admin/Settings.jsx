@@ -2,7 +2,7 @@ import { GetApp } from './GetApp.jsx';
 import NotifyCard from './NotifyCard.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import Wordmark from '../Wordmark.jsx';
-import { CUSTOM_THEME, FONT_STYLES, THEMES, bodyFont, fontStyle, headingFont, loadFonts, themeVars } from '../brand.js';
+import { CUSTOM_THEME, FONT_STYLES, THEMES, applyTheme, bodyFont, fontStyle, headingFont, loadFonts, themeVars } from '../brand.js';
 
 const SAVED_KEYS = ['shop_name', 'shop_tagline', 'shop_font', 'shop_theme', 'shop_color', 'ordering_open', 'closed_message', 'delivery_note', 'currency',
   'min_notice_days', 'notify_email', 'instagram', 'whatsapp', 'email'];
@@ -29,7 +29,7 @@ export default function Settings({ call, onBrand }) {
     e?.preventDefault(); setBusy(true); setMsg('');
     try {
       const s = await call('/api/admin/settings', { method: 'PUT', body: f });
-      setF(s); setSaved(s); onBrand?.({ name: s.shop_name, tagline: s.shop_tagline });
+      setF(s); setSaved(s); onBrand?.({ name: s.shop_name, tagline: s.shop_tagline }); applyTheme(s.shop_theme, s.shop_color);
       setMsg('Saved. Your shop shows the changes now.');
     }
     catch (x) { setMsg(x.message); }
@@ -59,6 +59,8 @@ export default function Settings({ call, onBrand }) {
       <div className="adm-head"><h1>Settings</h1></div>
       <form className="adm-settings" onSubmit={save} noValidate>
 
+        <div className="adm-settings-cols">
+        <div>
         <fieldset>
           <legend>Your shop</legend>
           <div className="adm-brand-preview" style={{ ...themeVars(f.shop_theme, f.shop_color), '--serif': headingFont(font), '--sans': bodyFont(font) }}>
@@ -90,7 +92,7 @@ export default function Settings({ call, onBrand }) {
                   <small>The rest is matched to it. Light colours are darkened so your text stays easy to read.</small></span>
               </label>
             )}
-            <span className="field-hint">Changes the colours on the whole shop. This admin page stays the same.</span>
+            <span className="field-hint">Changes the colours of the shop and this admin page when you save.</span>
           </div>
           <div className="field">
             <span id="font-label">Fonts</span>
@@ -107,6 +109,19 @@ export default function Settings({ call, onBrand }) {
           </div>
         </fieldset>
 
+        <fieldset>
+          <legend>Contact details</legend>
+          <p className="field-hint adm-fieldset-note">Shown in the Contact part of your shop. Leave any of them empty to hide it.</p>
+          <label className="field"><span>Instagram name</span>
+            <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span></label>
+          <label className="field"><span>WhatsApp number</span>
+            <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} />
+            <span className="field-hint">Start with 977, then the number. No spaces.</span></label>
+          <label className="field"><span>Email</span>
+            <input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></label>
+        </fieldset>
+        </div>
+        <div>
         <fieldset>
           <legend>Taking orders</legend>
           <label className="adm-switch-row">
@@ -154,22 +169,13 @@ export default function Settings({ call, onBrand }) {
         </fieldset>
 
         <fieldset>
-          <legend>Contact details</legend>
-          <p className="field-hint adm-fieldset-note">Shown in the Contact part of your shop. Leave any of them empty to hide it.</p>
-          <label className="field"><span>Instagram name</span>
-            <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span></label>
-          <label className="field"><span>WhatsApp number</span>
-            <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} />
-            <span className="field-hint">Start with 977, then the number. No spaces.</span></label>
-          <label className="field"><span>Email</span>
-            <input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></label>
-        </fieldset>
-
-        <fieldset>
           <legend>Security</legend>
           <p className="field-hint adm-fieldset-note">Lost your phone, or signed in on someone else's computer? This signs you out everywhere. You can sign straight back in here.</p>
           <button type="button" className="btn btn-ghost adm-sm adm-danger-btn" onClick={signOutEverywhere}>Sign out on all devices</button>
         </fieldset>
+
+        </div>
+        </div>
 
         <div className={`adm-save ${changed ? 'dirty' : ''}`}>
           <p className="adm-msg" role="status">{changed ? 'You have unsaved changes.' : msg}</p>

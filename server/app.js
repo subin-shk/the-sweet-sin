@@ -430,9 +430,10 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   app.get('/admin.webmanifest', async (req, res) => {
     const s = await getSettings();
     const name = s.shop_name || 'The Sweet Sin';
+    const colors = themeVars(s.shop_theme, s.shop_color);
     res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
       name: `${name} Orders`, short_name: 'Orders', id: '/admin', start_url: '/admin#orders', scope: '/admin',
-      display: 'standalone', background_color: '#FAF5EC', theme_color: '#6B1F2E',
+      display: 'standalone', background_color: colors['--cream'], theme_color: colors['--burgundy'],
       icons: [
         { src: '/icons/admin-192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icons/admin-512.png', sizes: '512x512', type: 'image/png' },

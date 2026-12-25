@@ -18,7 +18,7 @@
   border:1px solid var(--line-strong);border-radius:var(--radius);padding:.62rem .8rem;min-height:44px;
 }
 .field textarea{resize:vertical;line-height:1.5}
-.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(var(--burgundy-rgb),.12)}
 .field.has-error input,.field.has-error textarea{border-color:#A2302F}
 .field-error{font-size:.8rem;color:#A2302F}
 .field-hint{font-size:.8rem;color:var(--muted);line-height:1.45;text-transform:none;letter-spacing:0;font-weight:400}
@@ -31,7 +31,7 @@
 .adm-login .wordmark b{font-size:1.1rem;letter-spacing:.22em}
 
 /* Top bar */
-.adm-top{position:sticky;top:0;z-index:20;background:rgba(250,245,236,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.adm-top{position:sticky;top:0;z-index:20;background:rgba(var(--cream-rgb),.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .adm-top-inner{max-width:1180px;margin:0 auto;padding:.7rem 1.4rem;display:flex;align-items:center;gap:1.6rem;flex-wrap:wrap}
 .adm-top .wordmark b{font-size:1.05rem;letter-spacing:.22em;margin-right:-.22em}
 .adm-top .wordmark span{font-size:.55rem}
@@ -101,8 +101,8 @@
 .adm-icon:disabled{opacity:.3;cursor:default}
 
 /* Editor dialog */
-.adm-dialog{border:0;padding:0;border-radius:8px;width:min(860px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);background:var(--paper);color:var(--cocoa);box-shadow:0 40px 80px -30px rgba(59,38,32,.5)}
-.adm-dialog::backdrop{background:rgba(59,38,32,.4)}
+.adm-dialog{border:0;padding:0;border-radius:8px;width:min(860px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);background:var(--paper);color:var(--cocoa);box-shadow:0 40px 80px -30px rgba(var(--cocoa-rgb),.5)}
+.adm-dialog::backdrop{background:rgba(var(--cocoa-rgb),.4)}
 .adm-dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 2rem)}
 .adm-dialog-head{display:flex;justify-content:space-between;align-items:center;padding:1.2rem 1.5rem;border-bottom:1px solid var(--line)}
 .adm-dialog-head h2{font-size:1.8rem}
@@ -117,7 +117,10 @@
 .adm-dialog-foot .adm-error{flex:1;margin:0}
 
 /* Settings */
-.adm-settings{max-width:640px}
+/* One column on phones and tablets, two on laptops and up */
+.adm-settings-cols{display:grid;gap:0 1.4rem;align-items:start}
+.adm-settings-cols>div{min-width:0}
+@media (min-width:960px){.adm-settings-cols{grid-template-columns:1fr 1fr}}
 .adm-settings fieldset{border:1px solid var(--line);border-radius:6px;padding:1.2rem 1.3rem .4rem;margin:0 0 1.4rem;background:var(--paper)}
 .adm-settings legend{font-family:var(--serif);font-size:1.4rem;padding:0 .4rem}
 .adm-narrow{max-width:160px}
@@ -143,14 +146,14 @@
 .adm-sizes .adm-link{justify-self:start}
 .adm-size-row{display:grid;grid-template-columns:1fr 1fr 36px;gap:.5rem;align-items:center}
 .adm-size-row input{font:inherit;font-size:.95rem;color:var(--cocoa);background:var(--paper);border:1px solid var(--line-strong);border-radius:var(--radius);padding:.55rem .75rem;min-height:42px;width:100%}
-.adm-size-row input:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.adm-size-row input:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(var(--burgundy-rgb),.12)}
 .adm-price-note{padding-top:.75rem}
 .adm-size{color:var(--burgundy);font-weight:600}
 .adm-cake-msg{display:block;font-size:.85rem;font-style:italic;color:var(--cocoa-2);margin-top:.15rem}
 
 /* Order alerts */
 .adm-callout{font-size:.88rem;line-height:1.55;background:var(--blush-soft);color:var(--cocoa-2);padding:.75rem .9rem;border-radius:4px;margin:.2rem 0 1rem}
-.adm-callout code{font-size:.85em;background:rgba(59,38,32,.07);padding:.05rem .3rem;border-radius:3px}
+.adm-callout code{font-size:.85em;background:rgba(var(--cocoa-rgb),.07);padding:.05rem .3rem;border-radius:3px}
 .adm-test{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:-.2rem 0 1rem}
 .adm-test .adm-msg{margin:0}
 .adm-accounts{margin:-.1rem 0 .9rem}
@@ -237,14 +240,14 @@
 .adm-font{position:relative;display:flex;flex-direction:column;gap:.2rem;padding:.8rem .9rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--paper);cursor:pointer;transition:border-color .2s,box-shadow .2s}
 .adm-font:hover{border-color:var(--rose)}
 .adm-font.on{border-color:var(--burgundy);box-shadow:0 0 0 1px var(--burgundy);background:var(--blush-soft)}
-.adm-font input{position:absolute;opacity:0;pointer-events:none}
+.adm-fonts .adm-font input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;min-height:0;padding:0}
 .adm-font:has(input:focus-visible){outline:2px solid var(--burgundy);outline-offset:2px}
 .adm-font-h{font-size:1.35rem;line-height:1.15;color:var(--cocoa);letter-spacing:0;text-transform:none}
 .adm-font-p{font-size:.8rem;color:var(--cocoa-2);letter-spacing:0;text-transform:none;font-weight:500}
 .adm-font.on::after{content:"✓";position:absolute;top:.45rem;right:.6rem;font-size:.8rem;color:var(--burgundy);font-weight:700}
 .adm-preview-btn{display:inline-block;margin-top:1rem;padding:.55rem 1.2rem;border-radius:999px;background:var(--burgundy);color:var(--paper);font-size:.88rem;font-weight:500}
 /* Colour themes: page, soft band, detail and main colour */
-.adm-swatches{display:flex;height:34px;margin-right:1.1rem;border:1px solid rgba(59,38,32,.18);border-radius:6px;overflow:hidden}
+.adm-swatches{display:flex;height:34px;margin-right:1.1rem;border:1px solid rgba(var(--cocoa-rgb),.18);border-radius:6px;overflow:hidden}
 .adm-swatches i{flex:1;background:var(--cream)}
 .adm-swatches i:nth-child(2){background:var(--blush)}
 .adm-swatches i:nth-child(3){background:var(--rose)}
@@ -252,6 +255,7 @@
 .adm-color{display:flex;align-items:center;gap:.9rem;padding:.8rem .9rem;margin-top:.2rem;border-radius:10px;background:var(--cream);cursor:pointer}
 .adm-color b{display:block;font-weight:600;font-size:.95rem}
 .adm-color small{display:block;color:var(--muted);font-size:.85rem;line-height:1.45}
+.field .adm-color{text-transform:none;letter-spacing:0;font-weight:400}
 .field .adm-color input{flex:none;width:56px;height:46px;padding:4px;cursor:pointer}
 .adm-switch-row{display:flex;align-items:center;gap:.9rem;padding:.8rem .9rem;margin:.2rem 0 1.1rem;border-radius:10px;background:var(--cream);cursor:pointer}
 .adm-switch-row b{display:block;font-weight:600}
@@ -271,9 +275,10 @@
 .adm-test{flex-direction:column;align-items:flex-start}
 .adm-test .adm-msg{max-width:52ch;line-height:1.5}
 /* Save bar stays on screen so changes are never lost */
-.adm-save{position:sticky;bottom:0;z-index:5;justify-content:space-between;padding:.8rem 1rem;margin:0 -1rem;background:rgba(250,245,236,.94);backdrop-filter:blur(6px);border-top:1px solid var(--line)}
+.adm-save{position:sticky;bottom:0;z-index:5;justify-content:space-between;padding:.8rem 1rem;margin:0 -1rem;background:rgba(var(--cream-rgb),.94);backdrop-filter:blur(6px);border-top:1px solid var(--line)}
 .adm-save .adm-msg{margin:0}
 .adm-save.dirty .adm-msg{color:var(--cocoa);font-weight:600}
+.adm-save .btn{flex:none;white-space:nowrap}
 .adm-save .btn:disabled{opacity:.5}
 @media (max-width:560px){
   .adm-fonts{grid-template-columns:1fr 1fr}
@@ -307,7 +312,7 @@
 
 /* ---- Phone notifications card ---- */
 .adm-notify{border:1px solid var(--line);border-radius:12px;background:var(--cream);padding:1rem 1.1rem;margin:0 0 1.2rem;font-size:.92rem;line-height:1.55;color:var(--cocoa-2)}
-.adm-notify.compact{background:var(--blush-soft);border-color:rgba(107,31,46,.2)}
+.adm-notify.compact{background:var(--blush-soft);border-color:rgba(var(--burgundy-rgb),.2)}
 .adm-notify.s-on{background:rgba(78,122,85,.08);border-color:rgba(78,122,85,.3)}
 .adm-notify-head{display:flex;align-items:flex-start;gap:.75rem}
 .adm-notify-head>div{flex:1;min-width:0}
@@ -327,8 +332,8 @@
 /* ---- Get the app: iPhone and Android buttons ---- */
 .adm-getapp{font-size:.92rem;line-height:1.55;color:var(--cocoa-2);margin:0 0 1.2rem}
 .adm-getapp p{margin:.4rem 0}
-.adm-getapp-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;max-width:560px;margin:.7rem 0}
-.adm-store{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.5rem .9rem;border:1px solid var(--cocoa);border-radius:10px;background:var(--cocoa);color:var(--paper);font-weight:600;text-align:left;line-height:1.2;cursor:pointer}
+.adm-getapp-btns{display:flex;flex-wrap:wrap;gap:.6rem;max-width:560px;margin:.7rem 0}
+.adm-store{flex:1 1 145px;display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.5rem .9rem;border:1px solid var(--cocoa);border-radius:10px;background:var(--cocoa);color:var(--paper);font-weight:600;text-align:left;line-height:1.2;cursor:pointer}
 .adm-store:hover{background:var(--burgundy-ink);border-color:var(--burgundy-ink)}
 .adm-store.on{background:var(--burgundy);border-color:var(--burgundy)}
 .adm-store svg{flex:none;width:22px;height:22px}
@@ -338,12 +343,19 @@
 .adm-getapp-link svg{width:16px;height:16px}
 .adm-getapp-dialog{width:min(560px,calc(100vw - 2rem))}
 .adm-getapp-dialog .adm-getapp{padding:.8rem 1.5rem 1.2rem;margin:0}
-/* The top bar has no room for it on phones, so it sits above the page there. */
+/* The top bar has no room for it on phones and small tablets, so it sits above the page there. */
 .adm-getapp-link.on-phone{display:none}
-@media (max-width:760px){
+@media (max-width:900px){
   .adm-getapp-link.on-wide{display:none}
-  .adm-getapp-btns{grid-template-columns:1fr 1fr}
-  .adm-store:nth-child(3){grid-column:1 / -1;justify-content:center}
   .adm-getapp-link.on-phone{display:flex;justify-content:center;width:100%;min-height:44px;margin:0 0 1rem;font-size:.92rem}
+}
+@media (max-width:760px){
   .adm-dialog.adm-getapp-dialog{width:calc(100vw - 2rem);max-width:none;height:fit-content;max-height:calc(100dvh - 2rem);margin:auto;border-radius:8px}
+}
+/* Smallest phones: keep the top bar's links on one line */
+.adm-top-actions .adm-link{white-space:nowrap}
+@media (max-width:359px){
+  .adm-top .wordmark b{font-size:.78rem;letter-spacing:.1em;margin-right:-.1em}
+  .adm-top-actions{gap:.7rem}
+  .adm-top-actions .adm-link{font-size:.8rem}
 }

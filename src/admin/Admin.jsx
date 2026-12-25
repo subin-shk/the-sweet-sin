@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import '../styles/site.css';
 import '../styles/admin.css';
 import { api } from '../api.js';
+import { applyTheme, pageTheme } from '../brand.js';
 import { GetAppLink } from './GetApp.jsx';
 import Orders from './Orders.jsx';
 import Products from './Products.jsx';
@@ -13,9 +14,13 @@ const TABS = [['orders', 'Orders'], ['menu', 'Menu items'], ['settings', 'Settin
 export default function Admin() {
   const [authed, setAuthed] = useState(null);
   const [brand, setBrand] = useState({ name: 'The Sweet Sin', tagline: 'Patisserie' });
+  useLayoutEffect(() => { const t = pageTheme(); applyTheme(t.shop_theme, t.shop_color); }, []);
   useEffect(() => {
     api('/api/admin/session').then((r) => setAuthed(r.authed)).catch(() => setAuthed(false));
-    api('/api/menu').then(({ settings: s }) => setBrand({ name: s.shop_name || 'The Sweet Sin', tagline: s.shop_tagline ?? '' })).catch(() => {});
+    api('/api/menu').then(({ settings: s }) => {
+      setBrand({ name: s.shop_name || 'The Sweet Sin', tagline: s.shop_tagline ?? '' });
+      applyTheme(s.shop_theme, s.shop_color);
+    }).catch(() => {});
   }, []);
   useEffect(() => { document.title = `Admin — ${brand.name}`; }, [brand.name]);
 

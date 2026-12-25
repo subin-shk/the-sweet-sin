@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '../styles/site.css';
 import '../styles/checkout.css';
-import { DEFAULT_BRAND, applyFonts, applyTheme } from '../brand.js';
+import { DEFAULT_BRAND, applyFonts, applyTheme, pageTheme } from '../brand.js';
 import { api } from '../api.js';
 import { useReveal } from './effects.js';
 import { Header, Hero, Band, Texture, Story, OrderSection, Contact, Footer } from './Sections.jsx';
@@ -11,8 +11,7 @@ import Basket from './Basket.jsx';
 const BOX_KEY = 'tss-box';
 // The last name, tagline, fonts and colours seen, so a renamed shop doesn't flash its old look while loading.
 const savedBrand = () => { try { return JSON.parse(localStorage.getItem('tss-brand')) || {}; } catch { return {}; } };
-// The server writes the current colours on <html>, so even a first visit starts in the right ones.
-const pageTheme = () => { const { theme, color } = document.documentElement.dataset; return theme ? { shop_theme: theme, shop_color: color } : {}; };
+// pageTheme: the server's current colours, so even a first visit starts in the right ones.
 const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, ...savedBrand(), ...pageTheme(), currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
 
 // The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.

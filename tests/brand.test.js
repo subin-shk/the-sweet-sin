@@ -60,6 +60,8 @@ test('colours can be changed in admin, and the page is sent with them', async ()
     assert.equal((await save({ shop_theme: 'sage' })).shop_theme, 'sage');
     assert.equal((await (await fetch(s.base + '/api/menu')).json()).settings.shop_theme, 'sage');
     assert.match(await page(), /data-theme="sage"[\s\S]*theme-color" content="#F8F7F0"/);
+    const app = await (await fetch(s.base + '/admin.webmanifest')).json();
+    assert.deepEqual([app.theme_color, app.background_color], ['#3F5B41', '#F8F7F0']);
 
     await save({ shop_theme: 'custom', shop_color: '#12ab9f' });
     assert.match(await page(), /data-theme="custom" data-color="#12ab9f"/);
