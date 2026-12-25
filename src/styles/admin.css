@@ -327,7 +327,7 @@
 /* ---- Get the app: iPhone and Android buttons ---- */
 .adm-getapp{font-size:.92rem;line-height:1.55;color:var(--cocoa-2);margin:0 0 1.2rem}
 .adm-getapp p{margin:.4rem 0}
-.adm-getapp-btns{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;max-width:420px;margin:.7rem 0}
+.adm-getapp-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;max-width:560px;margin:.7rem 0}
 .adm-store{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.5rem .9rem;border:1px solid var(--cocoa);border-radius:10px;background:var(--cocoa);color:var(--paper);font-weight:600;text-align:left;line-height:1.2;cursor:pointer}
 .adm-store:hover{background:var(--burgundy-ink);border-color:var(--burgundy-ink)}
 .adm-store.on{background:var(--burgundy);border-color:var(--burgundy)}
@@ -336,12 +336,14 @@
 .adm-getapp-link{display:inline-flex;align-items:center;gap:.35rem;min-height:36px;padding:.3rem .8rem;border:1px solid var(--burgundy);border-radius:999px;background:transparent;color:var(--burgundy);font-size:.86rem;font-weight:500;white-space:nowrap;cursor:pointer}
 .adm-getapp-link:hover{background:var(--burgundy);color:var(--paper)}
 .adm-getapp-link svg{width:16px;height:16px}
-.adm-getapp-dialog{width:min(480px,calc(100vw - 2rem))}
+.adm-getapp-dialog{width:min(560px,calc(100vw - 2rem))}
 .adm-getapp-dialog .adm-getapp{padding:.8rem 1.5rem 1.2rem;margin:0}
 /* The top bar has no room for it on phones, so it sits above the page there. */
 .adm-getapp-link.on-phone{display:none}
 @media (max-width:760px){
   .adm-getapp-link.on-wide{display:none}
+  .adm-getapp-btns{grid-template-columns:1fr 1fr}
+  .adm-store:nth-child(3){grid-column:1 / -1;justify-content:center}
   .adm-getapp-link.on-phone{display:flex;justify-content:center;width:100%;min-height:44px;margin:0 0 1rem;font-size:.92rem}
   .adm-dialog.adm-getapp-dialog{width:calc(100vw - 2rem);max-width:none;height:fit-content;max-height:calc(100dvh - 2rem);margin:auto;border-radius:8px}
 }

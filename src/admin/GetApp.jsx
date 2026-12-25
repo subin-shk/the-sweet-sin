@@ -47,29 +47,48 @@ const AndroidSteps = () => (
   </ol>
 );
 
-/** The iPhone and Android download buttons, with the steps for the one chosen. */
+const isMac = () => /Macintosh/.test(navigator.userAgent) && !isIOS();
+const isComputer = () => !isIOS() && !isAndroid();
+
+const ComputerSteps = () => (
+  <>
+    {!isComputer() && <p>On the computer, open <b>{location.host}/admin</b>, then:</p>}
+    <ul className="adm-steps">
+      <li><b>Chrome:</b> click the <b>⋮</b> menu → <b>Cast, save and share</b> → <b>Install page as app</b>.</li>
+      <li><b>Edge:</b> click the <b>…</b> menu → <b>Apps</b> (or <b>More tools → Apps</b>) → <b>Install this site as an app</b>.</li>
+      {(isMac() || !isComputer()) && <li><b>Safari on Mac:</b> in the menu bar, click <b>File</b> → <b>Add to Dock</b> (macOS Sonoma or newer).</li>}
+    </ul>
+    <p>Then open the new <b>Orders</b> app and click <b>Turn on notifications</b>.</p>
+  </>
+);
+
+/** The iPhone, Android and computer download buttons, with the steps for the one chosen. */
 export function GetApp() {
   const prompt = useInstallPrompt();
-  const [show, setShow] = useState(null); // 'ios' | 'android' | 'done'
+  const [show, setShow] = useState(null); // 'ios' | 'android' | 'computer' | 'done'
   if (isInstalled()) return null;
 
-  const android = async () => {
-    if (!isAndroid() || !prompt.ready) return setShow('android');
+  // Installs straight away when the button is for this device and the browser can; otherwise shows how.
+  const get = (kind, isThisDevice) => async () => {
+    if (!isThisDevice() || !prompt.ready) return setShow(kind);
     if (await prompt.install()) setShow('done');
   };
   return (
     <div className="adm-getapp">
-      <p>Get order notifications on your phone, like any other app.</p>
+      <p>Get order notifications on your phone or computer, like any other app.</p>
       <div className="adm-getapp-btns">
         <button type="button" className={`adm-store ${show === 'ios' ? 'on' : ''}`} aria-expanded={show === 'ios'} onClick={() => setShow('ios')}>
           <DownloadIcon /><span><small>Download for</small>iPhone</span></button>
-        <button type="button" className={`adm-store ${show === 'android' ? 'on' : ''}`} aria-expanded={show === 'android'} onClick={android}>
+        <button type="button" className={`adm-store ${show === 'android' ? 'on' : ''}`} aria-expanded={show === 'android'} onClick={get('android', isAndroid)}>
           <DownloadIcon /><span><small>Download for</small>Android</span></button>
+        <button type="button" className={`adm-store ${show === 'computer' ? 'on' : ''}`} aria-expanded={show === 'computer'} onClick={get('computer', isComputer)}>
+          <DownloadIcon /><span><small>Download for</small>Mac or PC</span></button>
       </div>
       <div aria-live="polite">
         {show === 'ios' && <><p>Apple only lets you add it by hand. It takes 30 seconds:</p><IosSteps /></>}
         {show === 'android' && <AndroidSteps />}
-        {show === 'done' && <p><b>Installing.</b> Open the new <b>Orders</b> app on your phone, then tap <b>Turn on notifications</b>.</p>}
+        {show === 'computer' && <ComputerSteps />}
+        {show === 'done' && <p><b>Installing.</b> Open the new <b>Orders</b> app, then press <b>Turn on notifications</b>.</p>}
       </div>
     </div>
   );

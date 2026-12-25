@@ -129,7 +129,7 @@ Every order is saved in admin, even if an alert fails. Set up alerts in **Settin
 
 Turn these on separately on each device. The server needs no extra setup.
 
-Tap **Get the app** near the top of `/admin` (also in Settings → Order alerts) for an iPhone and an Android button. Android can install straight from the button; iPhone shows these steps, because Apple only allows adding it by hand.
+Tap **Get the app** near the top of `/admin` (also in Settings → Order alerts) for iPhone, Android and Mac/PC buttons. Android, and Chrome or Edge on a computer, can install straight from the button; iPhone shows these steps, because Apple only allows adding it by hand.
 
 - **iPhone** (iOS 16.4 or newer): open `/admin` in Safari and tap **Share → Add to Home Screen**. Open the new **Orders** app, sign in, and tap **Turn on notifications**.
 - **Android or computer:** open `/admin` in a browser that supports notifications, such as Chrome, and press **Turn on notifications**.
