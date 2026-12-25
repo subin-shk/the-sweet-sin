@@ -77,12 +77,13 @@ em{font-style:italic}
 /* Photo frame + graceful fallback */
 .ph{position:relative;overflow:hidden;background:
     radial-gradient(120% 90% at 30% 20%, #F7E9D7, #EAD3B8 60%, #DFC2A0)}
-.ph img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
-.ph.is-failed::after{
+.ph img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease), opacity .7s ease-out}
+.ph img.is-waiting{opacity:0}
+.ph[data-failed]::after{
   content:attr(data-label);position:absolute;inset:auto 0 0 0;padding:1rem 1.1rem;
   font-family:var(--serif);font-style:italic;font-size:1.15rem;color:var(--cocoa-2);
 }
-.ph.is-failed::before{ /* a soft illustrated cookie when the photo can't load */
+.ph[data-failed]::before{ /* a soft illustrated cookie when the photo can't load */
   content:"";position:absolute;left:50%;top:46%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
   background:
     radial-gradient(circle at 30% 34%, var(--choc) 0 5%, transparent 6%),
@@ -119,6 +120,16 @@ em{font-style:italic}
 
 /* Reveal on scroll (content is visible without JS) */
 .js .reveal{opacity:0;transform:translateY(16px);transition:opacity .9s var(--ease), transform .9s var(--ease)}
+@media (prefers-reduced-motion:no-preference){
+  /* Inside a revealed block: the small line draws itself, then list rows follow one by one */
+  .js .reveal .eyebrow::before{transform:scaleX(0);transform-origin:left;transition:transform .8s var(--ease) .25s}
+  .js .reveal.in .eyebrow::before{transform:none}
+  .js .reveal :is(.steps,.notes) li,.js .contact-list.reveal li{opacity:0;transform:translateY(10px);transition:opacity .6s var(--ease), transform .6s var(--ease)}
+  .js .reveal.in :is(.steps,.notes) li,.js .contact-list.reveal.in li{opacity:1;transform:none}
+  .js .reveal.in li:nth-child(1){transition-delay:.25s}
+  .js .reveal.in li:nth-child(2){transition-delay:.37s}
+  .js .reveal.in li:nth-child(n+3){transition-delay:.49s}
+}
 .js .reveal.in{opacity:1;transform:none}
 
 /* =========================================================
@@ -226,12 +237,13 @@ em{font-style:italic}
 .band span{font-family:var(--serif);font-size:clamp(2rem,4.6vw,3.8rem);line-height:1;white-space:nowrap;color:var(--cocoa)}
 .band em{color:var(--burgundy)}
 .band i{width:14px;height:14px;flex:none;background:var(--rose);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+[data-offscreen] .ring,[data-offscreen] .band-track{animation-play-state:paused}
 @keyframes marquee{to{transform:translateX(-50%)}}
 
 /* Scroll-driven widen on the texture close-up */
 .js .texture-main.scrub{clip-path:inset(var(--ci,9%) var(--ci,9%) var(--ci,9%) var(--ci,9%) round 4px)}
 .js .texture-main.scrub img{transform:scale(var(--cs,1.18))}
-.hero-arch.is-failed::after{text-align:right}
+.hero-arch[data-failed]::after{text-align:right}
 
 /* =========================================================
    5. COOKIE MENU
@@ -269,8 +281,9 @@ section[id]{scroll-margin-top:70px}
 .add-btn{
   display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.4rem 1rem;border-radius:999px;cursor:pointer;
   border:1px solid var(--burgundy);background:transparent;color:var(--burgundy);font-size:.86rem;font-weight:500;
-  transition:background .3s var(--ease), color .3s var(--ease);
+  transition:background .3s var(--ease), color .3s var(--ease), transform .3s var(--ease);
 }
+.add-btn:active:not([disabled]),.btn-ghost:active{transform:scale(.96)}
 .add-btn svg{width:14px;height:14px;transition:transform .4s var(--ease)}
 .add-btn:hover{background:var(--burgundy);color:var(--paper)}
 .add-btn:hover svg{transform:rotate(90deg)}
@@ -495,3 +508,27 @@ section[id]{scroll-margin-top:70px}
 .menu-block:first-of-type .menu-sub{margin-top:0}
 .section-head + .menu-block .menu-sub{margin-top:0}
 .summary-small{font-size:.9rem;color:var(--cocoa-2);margin-bottom:.4rem}
+
+/* =========================================================
+   13. SMALL TOUCHES (all switched off by "reduce motion", section 12)
+   ========================================================= */
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes softUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* The tick on "Added" and on the order confirmation draws itself */
+.tick,.confirm-tick>*{stroke-dasharray:1;animation:draw .35s ease-out both}
+.confirm-tick{display:block;width:52px;height:52px;color:var(--burgundy);margin-bottom:1rem}
+.confirm-tick circle{animation-duration:.7s}
+.confirm-tick path{animation-delay:.55s}
+/* Prices and quantities slide in when they change */
+.price.swap,.tick-num{display:inline-block;animation:softUp .3s var(--ease)}
+/* The box: its contents follow the drawer in, and each step eases in */
+.drawer.open :is(.line-item,.empty,.checkout .drawer-body,.confirm){animation:softUp .5s var(--ease) both}
+.drawer.open .line-item:nth-child(1){animation-delay:.1s}
+.drawer.open .line-item:nth-child(2){animation-delay:.16s}
+.drawer.open .line-item:nth-child(n+3){animation-delay:.22s}
+@media (max-width:900px){
+  .nav-links.open li{animation:softUp .45s var(--ease) both}
+  .nav-links.open li:nth-child(2){animation-delay:.05s}
+  .nav-links.open li:nth-child(3){animation-delay:.1s}
+  .nav-links.open li:nth-child(n+4){animation-delay:.15s}
+}

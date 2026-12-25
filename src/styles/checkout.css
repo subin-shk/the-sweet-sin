@@ -1,6 +1,8 @@
 /* Additions for the React build: menu states, sold out, checkout form, confirmation. */
 
 .menu-state{padding:2rem 0 3rem;font-family:var(--serif);font-style:italic;font-size:1.4rem;color:var(--cocoa-2);display:grid;gap:1rem;justify-items:start}
+/* Keeps the menu's space while it loads. On a short page the browser would fetch all the photos below at once. */
+.menu-state.is-loading{min-height:3200px;align-content:start}
 .add-btn[disabled]{border-color:var(--line-strong);color:var(--muted);cursor:not-allowed;background:transparent}
 .btn[disabled]{pointer-events:none}
 

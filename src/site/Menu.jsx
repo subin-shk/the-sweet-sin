@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import Rich from './Rich.jsx';
 import Photo from './Photo.jsx';
 import { formatPrice, imageProps } from '../api.js';
 import { tiltHandlers } from './effects.js';
 
 const PlusIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M7 2v10M2 7h10" /></svg>;
-const CheckIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" /></svg>;
+const CheckIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path className="tick" pathLength="1" d="M2.5 7.5l3 3 6-7" /></svg>;
 
 function ProductCard({ p, index, currency, onAdd, wide }) {
   const [added, setAdded] = useState(false);
   const [size, setSize] = useState(p.options[0]?.label);
+  const [touched, setTouched] = useState(false); // the price only animates after a size is picked
   const timer = useRef();
   const option = p.options.find((o) => o.label === size);
   const price = p.options.length ? option?.price : p.price;
@@ -41,12 +42,12 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
           <div className="sizes" role="radiogroup" aria-label={`Size of ${p.name}`}>
             {p.options.map((o) => (
               <button key={o.label} type="button" role="radio" aria-checked={size === o.label}
-                className={`size ${size === o.label ? 'on' : ''}`} onClick={() => setSize(o.label)}>{o.label}</button>
+                className={`size ${size === o.label ? 'on' : ''}`} onClick={() => { setSize(o.label); setTouched(true); }}>{o.label}</button>
             ))}
           </div>
         )}
         <div className="product-foot">
-          <span className={`price ${price != null ? 'set' : ''}`}>
+          <span key={size} className={`price ${touched ? 'swap' : ''} ${price != null ? 'set' : ''}`}>
             {price != null ? formatPrice(price, currency)
               : p.options.length && priced.length ? 'Ask for this size' : 'Price coming soon'}
           </span>
@@ -63,7 +64,10 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
   );
 }
 
-export default function Menu({ products, sections, text, currency, onAdd, loading, error, onRetry }) {
+// memo: adding to the box or showing a message doesn't redraw the whole menu.
+export default memo(Menu);
+
+function Menu({ products, sections, text, currency, onAdd, loading, error, onRetry }) {
   const filled = sections.map((s) => ({ ...s, items: products.filter((p) => p.section === s.id) })).filter((s) => s.items.length);
 
   return (
@@ -77,7 +81,7 @@ export default function Menu({ products, sections, text, currency, onAdd, loadin
           {text.menu_text && <p className="lede reveal"><Rich text={text.menu_text} /></p>}
         </div>
 
-        {loading && <p className="menu-state">Warming up the oven…</p>}
+        {loading && <p className="menu-state is-loading">Warming up the oven…</p>}
         {error && (
           <div className="menu-state" role="alert">
             <p>We couldn't load the menu just now.</p>

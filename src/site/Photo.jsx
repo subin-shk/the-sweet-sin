@@ -5,6 +5,7 @@ import { useState, forwardRef } from 'react';
  * (or there is none yet), the frame shows a soft illustrated cookie and the label.
  *
  *   <Photo className="product-media" label="Red Velvet" src=... alt=... />
+ * "Failed" is an attribute, not a class: changing className would drop the classes effects.js adds.
  * Extra children (tags, badges) render above the image.
  */
 const Photo = forwardRef(function Photo(
@@ -13,9 +14,12 @@ const Photo = forwardRef(function Photo(
   ref
 ) {
   const [failedSrc, setFailedSrc] = useState(null);
+  const [loadedSrc, setLoadedSrc] = useState(null);
   const failed = !src || failedSrc === src;
+  // Photos further down fade in once loaded. The first ones show at once, so the page doesn't feel slower.
+  const waiting = loading === 'lazy' && !failed && loadedSrc !== src;
   return (
-    <Tag ref={ref} className={`ph ${className} ${failed ? 'is-failed' : ''}`} data-label={label} {...frameProps}>
+    <Tag ref={ref} className={`ph ${className}`} data-failed={failed || undefined} data-label={label} {...frameProps}>
       {children}
       {src && (
         <img
@@ -29,6 +33,8 @@ const Photo = forwardRef(function Photo(
           loading={loading}
           decoding="async"
           fetchPriority={fetchPriority}
+          className={waiting ? 'is-waiting' : undefined}
+          onLoad={() => setLoadedSrc(src)}
           onError={() => setFailedSrc(src)}
           style={failed ? { visibility: 'hidden' } : undefined}
         />

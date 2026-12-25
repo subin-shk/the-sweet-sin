@@ -192,7 +192,7 @@ function Editor({ call, sections, item, currency, onClose, onSaved, onDelete }) 
 
         <div className="adm-dialog-body">
           <div className="adm-photo">
-            <div className={`adm-photo-frame ph ${preview ? '' : 'is-failed'}`} data-label="">
+            <div className="adm-photo-frame ph" data-failed={!preview || undefined} data-label="">
               {preview && <img src={preview} alt="" />}
             </div>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => uploadFile(e.target.files[0])} />

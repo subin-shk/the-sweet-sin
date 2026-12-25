@@ -10,7 +10,7 @@ import { checkPassword, createAuth, hashPassword, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
 import { themeVars } from '../src/brand.js';
-import { shareTags } from './share.js';
+import { headStart, shareTags } from './share.js';
 import { fullBackup, ordersCsv } from './backup.js';
 import { dateProblem, deliveryFee } from '../src/ordering.js';
 import { dailyLimit, emailList, noticeDays, parse, publicSettings, readSections, readSettings, sectionsOf, str } from './settings.js';
@@ -559,8 +559,12 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   if (distDir && fs.existsSync(distDir)) {
     app.use(express.static(distDir, {
       index: false, maxAge: '1h',
-      // The notification script must update as soon as a new version is deployed.
-      setHeaders: (res, file) => { if (file.endsWith('admin-sw.js')) res.set('Cache-Control', 'no-cache'); },
+      setHeaders: (res, file) => {
+        // The notification script must update as soon as a new version is deployed.
+        if (file.endsWith('admin-sw.js')) res.set('Cache-Control', 'no-cache');
+        // Built files get a new name whenever they change, so browsers can keep them.
+        else if (path.dirname(file) === path.join(distDir, 'assets')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      },
     }));
     const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
     // The page carries the shop's name, colours and words, so it doesn't flash the original ones
@@ -569,7 +573,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       const shop = publicSettings(look, shopDate());
       const json = JSON.stringify(shop).replace(/</g, '\\u003c');
       const site = (siteUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
-      res.set('Cache-Control', 'no-cache').type('html').send(shareTags(indexHtml, shop, site)
+      res.set('Cache-Control', 'no-cache').type('html').send(shareTags(/^\/admin\/*$/.test(req.path) ? indexHtml : headStart(indexHtml, shop), shop, site)
         .replace(/(<meta name="theme-color" content=")[^"]*/, (m, start) => start + themeVars(shop.shop_theme, shop.shop_color)['--cream'])
         .replace('<div id="root">', () => `<script type="application/json" id="shop-settings">${json}</script>\n<div id="root">`));
     });

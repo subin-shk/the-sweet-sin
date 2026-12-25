@@ -2,8 +2,8 @@ import Wordmark from '../Wordmark.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
 import Rich from './Rich.jsx';
-import { photoProps } from '../content.js';
-import { useActiveSection, useHeroDepth, useScrolled, useScrub } from './effects.js';
+import { HERO_SIZES, photoProps } from '../content.js';
+import { useActiveSection, useHeroDepth, usePauseOffscreen, useScrolled, useScrub } from './effects.js';
 
 const NAV = [['home', 'Home'], ['menu', 'Menu'], ['story', 'Our Story'], ['contact', 'Contact']];
 // Links only to parts the owner shows.
@@ -88,6 +88,9 @@ export function Hero({ content }) {
   const long = Math.max(plain(t.hero_line1), plain(t.hero_line2)) > 15; // longer headlines get smaller and may wrap
   const heroRef = useRef(null), imgRef = useRef(null), badgeRef = useRef(null);
   useHeroDepth(heroRef, imgRef, badgeRef);
+  usePauseOffscreen(heroRef);
+  // Phones don't show the big photo and badge; "lazy" stops them downloading it anyway.
+  const [loading] = useState(() => (matchMedia('(max-width:560px)').matches ? 'lazy' : undefined));
   return (
     <section className="hero" id="home" aria-labelledby="hero-title" ref={heroRef}>
       <div className="wrap hero-grid">
@@ -108,14 +111,14 @@ export function Hero({ content }) {
 
         <div className="hero-visual">
           <Photo as="figure" className="hero-arch" label="Freshly baked treats" frameProps={{ style: { margin: 0 } }}
-            imgRef={imgRef} {...photoProps(content, 'hero')} sizes="(max-width:900px) 86vw, 470px" fetchPriority="high" />
+            imgRef={imgRef} {...photoProps(content, 'hero')} sizes={HERO_SIZES} loading={loading} fetchPriority="high" />
 
           {show.badge && <div className="hero-badge" aria-hidden="true" ref={badgeRef}>
             <svg className="ring" viewBox="0 0 200 200">
               <defs><path id="ring-path" d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0" /></defs>
               <text><textPath href="#ring-path" textLength="500" lengthAdjust="spacing">{ringText(t.badge)}&#160;</textPath></text>
             </svg>
-            <Photo className="badge-photo" {...photoProps(content, 'badge')} />
+            <Photo className="badge-photo" loading={loading} {...photoProps(content, 'badge')} />
           </div>}
         </div>
       </div>
@@ -125,13 +128,15 @@ export function Hero({ content }) {
 
 /* ---------------- Flavour band ---------------- */
 export function Band({ names }) {
+  const ref = useRef(null);
+  usePauseOffscreen(ref, names.length > 0);
   if (!names.length) return null;
   // Two identical runs so the marquee loops seamlessly at -50%.
   const run = (copy) => names.flatMap((n, i) => [
     <span key={`${copy}s${i}`}>{i % 2 ? <em>{n}</em> : n}</span>, <i key={`${copy}i${i}`} />,
   ]);
   return (
-    <div className="band" aria-hidden="true">
+    <div className="band" aria-hidden="true" ref={ref}>
       <div className="band-track">{run('a')}{run('b')}</div>
     </div>
   );

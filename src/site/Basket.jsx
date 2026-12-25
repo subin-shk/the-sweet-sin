@@ -96,7 +96,7 @@ export default function Basket({ open, onClose, lines, settings, setQty, setMess
                     </div>
                     <div className="qty" role="group" aria-label={`Quantity of ${label}`}>
                       <button type="button" onClick={() => setQty(key, qty - 1)} aria-label={`Fewer ${label}`}>−</button>
-                      <output aria-live="polite">{qty}</output>
+                      <output aria-live="polite"><span key={qty} className="tick-num">{qty}</span></output>
                       <button type="button" onClick={() => setQty(key, qty + 1)} aria-label={`More ${label}`} disabled={qty >= 99}>+</button>
                     </div>
                     {p.allows_message && (
@@ -260,6 +260,8 @@ function Confirmation({ done, settings, onClose }) {
     <>
       <div className="drawer-body">
         <div className="confirm">
+          <svg className="confirm-tick" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle pathLength="1" cx="24" cy="24" r="22" /><path pathLength="1" d="M15 25l6.5 6.5L34 18" /></svg>
           <p className="confirm-kicker">Thank you, {done.name.split(' ')[0]}.</p>
           <p className="confirm-code">Order <strong>{done.code}</strong></p>
           <p>We've got your order for {done.fulfilment} on <strong>{when}</strong>. We'll call <strong>{done.phone}</strong> to confirm, then you pay on {done.fulfilment}.</p>

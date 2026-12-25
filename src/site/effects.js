@@ -41,6 +41,17 @@ export function useActiveSection(ids) {
   return active;
 }
 
+/** Pauses endless animations (spinning badge, moving names) while they're off screen, to save battery. */
+export function usePauseOffscreen(ref, ready = true) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(([en]) => el.toggleAttribute('data-offscreen', !en.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ready]);
+}
+
 /** Hero photo and badge drift apart with the pointer and on scroll. */
 export function useHeroDepth(heroRef, imgRef, badgeRef) {
   useEffect(() => {

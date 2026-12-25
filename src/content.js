@@ -122,6 +122,8 @@ export function photoProps(content, key) {
   return { ...size, src: at(x.w), alt: x.alt, srcSet: x.w >= 900 ? [560, 900, 1300].map((w) => `${at(w)} ${w}w`).join(', ') : undefined };
 }
 
+export const HERO_SIZES = '(max-width:900px) 86vw, 470px'; // how wide the main photo is shown
+
 /** The link preview: the owner's preview photo, else their main photo, else the original. */
 export function shareInfo({ shop_name, content }) {
   return {

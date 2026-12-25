@@ -80,14 +80,14 @@ export default function Site() {
     try { localStorage.setItem(BOX_KEY, JSON.stringify(clean)); } catch { /* storage full or blocked */ }
   }, [lines, status]);
 
-  const add = (p, size) => {
+  const add = useCallback((p, size) => {
     const key = lineKey(p.id, size);
     setBox((b) => ({ ...b, [key]: { ...b[key], id: p.id, size, qty: Math.min((b[key]?.qty || 0) + 1, 99) } }));
     setBump((n) => n + 1);
     setToast(`${p.name}${size ? ` (${size})` : ''} added to your box`);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3200);
-  };
+  }, []);
   const setQty = (key, qty) => setBox((b) => {
     const next = { ...b };
     if (qty <= 0) delete next[key]; else next[key] = { ...next[key], qty: Math.min(qty, 99) };

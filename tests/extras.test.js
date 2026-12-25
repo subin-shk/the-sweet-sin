@@ -95,3 +95,17 @@ test('shared links show the shop name, description and photo', async () => {
   assert.ok(html.includes('&quot;&gt;&lt;script&gt;x&lt;/script&gt; $&amp; fresh'));
   assert.ok(!html.includes('<script>x'));
 });
+
+test('the page gives the browser a head start, and only on the shop', async () => {
+  const s = (await call(owner, 'GET', '/api/admin/settings')).body;
+  const html = (await call('', 'GET', '/')).text;
+  assert.ok(html.includes('<link rel="preload" href="/api/menu" as="fetch" crossorigin>'));
+  assert.match(html, /rel="preload" as="image"[^>]*media="\(min-width:561px\)"/);
+  assert.ok(html.includes('family=Cormorant'));
+  assert.ok(!(await call('', 'GET', '/admin')).text.includes('rel="preload"'));
+  await call(owner, 'PUT', '/api/admin/settings', { ...s, shop_font: 'cosy' });
+  const other = (await call('', 'GET', '/')).text;
+  assert.ok(other.includes('family=Lora') && other.includes('data-font="cosy"'));
+  assert.ok(!other.includes('family=Cormorant'));
+  assert.ok((await call('', 'GET', '/admin')).text.includes('family=Cormorant')); // the admin previews every font
+});
