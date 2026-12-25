@@ -115,10 +115,9 @@ export function themeVars(id, color) {
   return vars;
 }
 
-/** The colours the server wrote on <html>, so the page starts in the right ones. {} in development. */
-export function pageTheme() {
-  const { theme, color } = document.documentElement.dataset;
-  return theme ? { shop_theme: theme, shop_color: color } : {};
+/** The settings the server put in the page (see server/app.js), so it starts right. {} in development. */
+export function pageSettings() {
+  try { return JSON.parse(document.getElementById('shop-settings').textContent); } catch { return {}; }
 }
 
 /** Recolours the whole page, and the phone browser's bar to match. */

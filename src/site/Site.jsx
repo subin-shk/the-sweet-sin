@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '../styles/site.css';
 import '../styles/checkout.css';
-import { DEFAULT_BRAND, applyFonts, applyTheme, pageTheme } from '../brand.js';
+import { DEFAULT_BRAND, applyFonts, applyTheme, pageSettings } from '../brand.js';
+import { DEFAULT_SECTIONS, fullContent } from '../content.js';
 import { api } from '../api.js';
 import { useReveal } from './effects.js';
-import { Header, Hero, Band, Texture, Story, OrderSection, Contact, Footer } from './Sections.jsx';
+import { Announcement, Header, Hero, Band, Texture, Story, OrderSection, Contact, Footer } from './Sections.jsx';
 import Menu from './Menu.jsx';
 import Basket from './Basket.jsx';
 
 const BOX_KEY = 'tss-box';
-// The last name, tagline, fonts and colours seen, so a renamed shop doesn't flash its old look while loading.
+// The last look seen. The server puts the current one in the page (pageSettings), so this only matters without it.
 const savedBrand = () => { try { return JSON.parse(localStorage.getItem('tss-brand')) || {}; } catch { return {}; } };
-// pageTheme: the server's current colours, so even a first visit starts in the right ones.
-const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, ...savedBrand(), ...pageTheme(), currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
+const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2,
+  closed_days: [], closed_dates: [], full_dates: [], delivery_mode: 'ask', delivery_fee: 0, delivery_areas: [], sections: DEFAULT_SECTIONS,
+  content: fullContent(), ...savedBrand(), ...pageSettings() };
 
 // The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.
 const lineKey = (id, size) => (size ? `${id}|${size}` : id);
@@ -40,8 +42,8 @@ export default function Site() {
     api('/api/menu')
       .then((data) => {
         setMenu(data); setStatus('ready');
-        const { shop_name, shop_tagline, shop_font, shop_theme, shop_color } = data.settings;
-        try { localStorage.setItem('tss-brand', JSON.stringify({ shop_name, shop_tagline, shop_font, shop_theme, shop_color })); } catch {}
+        const { shop_name, shop_tagline, shop_font, shop_theme, shop_color, content } = data.settings;
+        try { localStorage.setItem('tss-brand', JSON.stringify({ shop_name, shop_tagline, shop_font, shop_theme, shop_color, content })); } catch {}
       })
       .catch(() => setStatus('error'));
   }, []);
@@ -63,7 +65,8 @@ export default function Site() {
       message: product.allows_message ? l.message || '' : '' };
   }).filter(Boolean), [box, menu.products]);
   const count = lines.reduce((s, l) => s + l.qty, 0);
-  const brand = { name: menu.settings.shop_name || 'The Sweet Sin', tagline: menu.settings.shop_tagline ?? '' };
+  const brand = { name: menu.settings.shop_name || 'The Sweet Sin', tagline: menu.settings.shop_tagline ?? '', logo: menu.settings.content.logo };
+  const { content } = menu.settings;
   useEffect(() => {
     document.title = document.title.replace(/^[^—]*—/, `${brand.name} —`);
   }, [brand.name]);
@@ -98,18 +101,19 @@ export default function Site() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <Header count={count} bump={bump} onOpenBasket={openBasket} brand={brand} />
+      <Announcement announcement={content.announcement} />
+      <Header count={count} bump={bump} onOpenBasket={openBasket} brand={brand} show={content.show} />
       <main id="main">
-        <Hero />
-        <Band names={menu.products.map((p) => p.name)} />
-        <Menu products={menu.products} currency={menu.settings.currency} onAdd={add}
+        <Hero content={content} />
+        {content.show.band && <Band names={menu.products.map((p) => p.name)} />}
+        <Menu products={menu.products} sections={menu.settings.sections} text={content.text} currency={menu.settings.currency} onAdd={add}
           loading={status === 'loading'} error={status === 'error'} onRetry={load} />
-        <Texture />
-        <Story brand={brand} />
-        <OrderSection onOpenBasket={openBasket} />
-        <Contact settings={menu.settings} />
+        {content.show.texture && <Texture content={content} />}
+        {content.show.story && <Story content={content} />}
+        {content.show.order && <OrderSection onOpenBasket={openBasket} content={content} />}
+        {content.show.contact && <Contact settings={menu.settings} />}
       </main>
-      <Footer brand={brand} />
+      <Footer brand={brand} content={content} />
 
       <Basket open={basketOpen} onClose={() => setBasketOpen(false)} lines={lines} settings={menu.settings}
         setQty={setQty} setMessage={setMessage} remove={remove} clear={clear} />

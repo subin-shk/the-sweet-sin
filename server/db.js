@@ -41,7 +41,7 @@ export async function openDb({ dataDir, url, authToken } = {}) {
       id          TEXT PRIMARY KEY,
       name        TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
-      section     TEXT NOT NULL DEFAULT 'cookies',   -- 'cookies' | 'boxes' | 'cakes'
+      section     TEXT NOT NULL DEFAULT 'cookies',   -- an id from the menu_sections setting
       price       REAL,                              -- NULL = "Price coming soon"
       image       TEXT NOT NULL DEFAULT '',
       image_alt   TEXT NOT NULL DEFAULT '',
@@ -87,6 +87,26 @@ export async function openDb({ dataDir, url, authToken } = {}) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- People who can sign in to see orders only. version changes with their password.
+    CREATE TABLE IF NOT EXISTS staff (
+      id         TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      hash       TEXT NOT NULL,
+      version    TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Who changed each order, and how.
+    CREATE TABLE IF NOT EXISTS order_events (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      who      TEXT NOT NULL,
+      what     TEXT NOT NULL,
+      at       TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS order_events_order ON order_events(order_id, id);
+    CREATE INDEX IF NOT EXISTS orders_date ON orders(preferred_date);
+
     -- Uploaded photos live in the database too, so nothing is lost when the
     -- server's own disk is wiped.
     CREATE TABLE IF NOT EXISTS images (
@@ -110,6 +130,25 @@ export async function openDb({ dataDir, url, authToken } = {}) {
   // Which login turned notifications on, so removing the staff login stops theirs.
   if (!(await db.all('PRAGMA table_info(push_subs)')).some((c) => c.name === 'role')) {
     await db.run("ALTER TABLE push_subs ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'");
+  }
+
+  // What delivery cost and which area, for orders placed since delivery prices existed.
+  if (!(await db.all('PRAGMA table_info(orders)')).some((c) => c.name === 'delivery_fee')) {
+    await db.batch([
+      ['ALTER TABLE orders ADD COLUMN delivery_fee REAL'], // NULL = pickup, or agreed on the phone
+      ["ALTER TABLE orders ADD COLUMN delivery_area TEXT NOT NULL DEFAULT ''"],
+    ]);
+  }
+
+  // The first staff login was one shared password in settings; each person has their own now.
+  const shared = (await db.get("SELECT value FROM settings WHERE key = 'staff_login'"))?.value;
+  if (shared) {
+    const { hash, version } = JSON.parse(shared);
+    await db.batch([
+      ['INSERT INTO staff (id, name, hash, version) VALUES (?,?,?,?)', [version, 'Staff', hash, version]],
+      ["UPDATE push_subs SET role = ? WHERE role = 'staff'", [`staff:${version}`]],
+      ["DELETE FROM settings WHERE key = 'staff_login'"],
+    ]);
   }
 
   const insertSeed = (list) => db.batch(list.map((p, i) => {

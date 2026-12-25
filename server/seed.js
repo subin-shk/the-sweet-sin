@@ -1,5 +1,6 @@
 // Starting menu, used only the first time the database is created.
 // After that, everything is edited from /admin.
+import { DEFAULT_SECTIONS } from '../src/content.js';
 const u = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop`;
 
 export const SEED_PRODUCTS = [
@@ -85,4 +86,12 @@ export const DEFAULT_SETTINGS = {
   delivery_note: 'Delivery inside the valley. We confirm the delivery charge when we call.',
   min_notice_days: '2', // earliest pickup/delivery is this many days after ordering
   notify_email: '',
+  closed_days: '[]',            // weekdays nobody can pick, 0 = Sunday
+  closed_dates: '[]',           // holidays: [{ from, to, note }]
+  daily_limit: '0',             // most orders for one day; 0 = no limit
+  delivery_mode: 'ask',         // see DELIVERY_MODES in src/ordering.js
+  delivery_fee: '0',
+  delivery_areas: '[]',         // [{ name, fee }]
+  shop_content: '{}',           // changes to the words and photos in src/content.js
+  menu_sections: JSON.stringify(DEFAULT_SECTIONS),
 };

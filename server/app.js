@@ -7,18 +7,18 @@ import { openDb } from './db.js';
 import { checkPassword, createAuth, hashPassword, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
-import { DEFAULT_BRAND, FONT_STYLES, isColor, isTheme, themeVars } from '../src/brand.js';
+import { themeVars } from '../src/brand.js';
+import { dateProblem, deliveryFee } from '../src/ordering.js';
+import { dailyLimit, emailList, noticeDays, parse, publicSettings, readSections, readSettings, sectionsOf, str } from './settings.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
-const SECTIONS = ['cookies', 'boxes', 'cakes'];
+const MAX_STAFF = 10;
 const MESSAGE_MAX = 60;
-const PUBLIC_SETTINGS = ['shop_name', 'shop_tagline', 'shop_font', 'shop_theme', 'shop_color', 'currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
 
 // Dates are the shop's dates (Nepal), whatever timezone the server runs in.
 const shopDate = (offsetDays = 0) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date(Date.now() + offsetDays * 86400000));
-const noticeDays = (v) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(Math.max(n, 0), 30) : 2; };
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 const UPLOAD_NAME = /^[0-9a-f]{24}\.(jpg|png|webp)$/;
@@ -36,14 +36,15 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   // "Sign out on all devices" counter. Kept in memory for speed (there is one server)
   // and saved to the database so it survives restarts.
   let epoch = (await db.get("SELECT value FROM settings WHERE key = 'session_epoch'"))?.value ?? '0';
-  // The orders-only staff login (Settings → Staff login), or empty when there is none.
-  const staffRow = await db.get("SELECT value FROM settings WHERE key = 'staff_login'");
-  let staff = staffRow?.value ? JSON.parse(staffRow.value) : null; // { hash, version }
+  // People with an orders-only login (Settings → Staff). In memory because every request checks it.
+  let staff = [];
+  const loadStaff = async () => { staff = await db.all('SELECT id, name, hash, version FROM staff ORDER BY created_at, name'); };
+  await loadStaff();
   const auth = createAuth({
     password: adminPassword, secret: sessionSecret, secureCookies,
     getEpoch: () => epoch,
     bumpEpoch: () => { epoch = String(Number(epoch) + 1); },
-    getStaffVersion: () => staff?.version ?? '',
+    findStaff: (version) => staff.find((p) => p.version === version),
   });
 
   const app = express();
@@ -63,23 +64,19 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
 
   /* ---------------- helpers ---------------- */
   const getSettings = async () => Object.fromEntries((await db.all('SELECT key, value FROM settings')).map((r) => [r.key, r.value]));
-  // The shop's colours, kept in memory so sending the page never waits for the database.
+  // All settings, also kept in memory so sending the page never waits for the database.
   let look = await getSettings();
-  const publicSettings = async (s) => {
-    s ??= await getSettings();
-    const out = Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k] ?? '']));
-    out.ordering_open = out.ordering_open === '1';
-    out.min_notice_days = noticeDays(out.min_notice_days);
-    return out;
+  const shopSettings = async (s) => publicSettings(s ?? await getSettings(), shopDate());
+  const saveSettings = async (values) => {
+    await db.batch(Object.entries(values).map(([k, v]) => ['INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [k, v]]));
+    look = { ...look, ...values };
   };
-  // Admin also sees where alerts go, and whether the server can send email at all.
+  // Admin also sees where alerts go, the daily limit, and whether the server can send email at all.
   const adminSettings = async () => {
     const s = await getSettings();
-    return { ...await publicSettings(s), notify_email: s.notify_email ?? '',
+    return { ...await shopSettings(s), notify_email: s.notify_email ?? '', daily_limit: dailyLimit(s) || '',
       email_configured: !!mailer.configured, email_accounts: mailer.accounts || [] };
   };
-  const emailList = (v) => str(v, 300).split(/[,;\s]+/).filter(Boolean);
-  const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
   const adminUrl = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin#orders` : '';
 
   // Fire-and-forget: a failed email never blocks or undoes an order. The mailer
@@ -118,7 +115,6 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     options: JSON.parse(r.options || '[]'), allows_message: !!r.allows_message,
   });
   const rowToOrder = (r) => ({ ...r, items: JSON.parse(r.items) });
-  const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').slice(0, 60) || 'item';
   const newCode = async () => {
     for (;;) {
@@ -130,7 +126,12 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   /* ---------------- public API ---------------- */
   app.get('/api/menu', async (req, res) => {
     const products = (await db.all('SELECT * FROM products WHERE visible = 1 ORDER BY section, sort, created_at')).map(rowToProduct);
-    res.set('Cache-Control', 'no-store').json({ products, settings: await publicSettings() });
+    const settings = await getSettings();
+    // Days that already have as many orders as the owner wants.
+    const limit = dailyLimit(settings);
+    const full_dates = limit ? (await db.all(`SELECT preferred_date d FROM orders WHERE status <> 'cancelled' AND preferred_date >= ?
+      GROUP BY preferred_date HAVING COUNT(*) >= ?`, [shopDate(), limit])).map((r) => r.d) : [];
+    res.set('Cache-Control', 'no-store').json({ products, settings: { ...await shopSettings(settings), full_dates } });
   });
 
   const orderLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: ordersPerTenMinutes, message: 'Too many orders from this connection. Please try again in a few minutes.' });
@@ -145,6 +146,8 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     const email = str(b.email, 120);
     const fulfilment = b.fulfilment === 'delivery' ? 'delivery' : b.fulfilment === 'pickup' ? 'pickup' : '';
     const address = str(b.address, 300);
+    const shop = await shopSettings(settings);
+    const area = fulfilment === 'delivery' && shop.delivery_mode === 'areas' ? str(b.area, 40) : '';
     const date = str(b.date, 10);
     const notes = str(b.notes, 600);
 
@@ -153,9 +156,13 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     if (!/^[+\d][\d\s-]{6,}$/.test(phone)) errors.phone = 'Please enter a phone number we can call.';
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'That email looks incomplete.';
     if (!fulfilment) errors.fulfilment = 'Choose pickup or delivery.';
+    if (fulfilment === 'delivery' && shop.delivery_mode === 'off') errors.fulfilment = 'We only do pickup right now.';
+    if (fulfilment === 'delivery' && shop.delivery_mode === 'areas' && !shop.delivery_areas.some((a) => a.name === area)) errors.area = 'Choose your area.';
     if (fulfilment === 'delivery' && address.length < 6) errors.address = 'Please add a delivery address.';
-    const earliest = shopDate(noticeDays(settings.min_notice_days));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < earliest) errors.date = `The earliest date we can do is ${earliest}.`;
+    const limit = dailyLimit(settings);
+    const isFull = limit && (await db.get("SELECT COUNT(*) n FROM orders WHERE preferred_date = ? AND status <> 'cancelled'", [date])).n >= limit;
+    const badDate = dateProblem(date, shopDate(noticeDays(settings.min_notice_days)), { ...shop, full_dates: isFull ? [date] : [] });
+    if (badDate) errors.date = badDate;
 
     const rawItems = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
     const lines = [];
@@ -182,24 +189,35 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     if (!lines.length && !errors.items) errors.items = 'Your box is empty.';
     if (Object.keys(errors).length) return res.status(422).json({ error: 'Please check the highlighted details.', fields: errors });
 
-    const total = lines.every((l) => l.price != null) ? lines.reduce((s, l) => s + l.price * l.qty, 0) : null;
+    const fee = fulfilment === 'delivery' ? deliveryFee(shop, area) : null;
+    const total = lines.every((l) => l.price != null) ? lines.reduce((s, l) => s + l.price * l.qty, 0) + (fee || 0) : null;
     const code = await newCode();
-    await db.run(`INSERT INTO orders (code,customer_name,phone,email,fulfilment,address,preferred_date,notes,items,total)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`, [code, name, phone, email, fulfilment, fulfilment === 'delivery' ? address : '', date, notes, JSON.stringify(lines), total]);
+    // The limit is checked again as the order is saved, so two people can't both take the last place.
+    const made = await db.run(`INSERT INTO orders (code,customer_name,phone,email,fulfilment,address,preferred_date,notes,items,total,delivery_fee,delivery_area)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ? = 0 OR (SELECT COUNT(*) FROM orders WHERE preferred_date = ? AND status <> 'cancelled') < ?`,
+    [code, name, phone, email, fulfilment, fulfilment === 'delivery' ? address : '', date, notes, JSON.stringify(lines), total, fee, area, limit, date, limit]);
+    if (!made.rowsAffected) {
+      return res.status(422).json({ error: 'Please check the highlighted details.', fields: { date: 'That day just filled up. Please choose another date.' } });
+    }
     const saved = await db.get('SELECT * FROM orders WHERE code = ?', [code]);
     app.locals.lastAlert = sendOrderAlert(rowToOrder(saved));
     app.locals.lastPush = push.notify(orderPush(rowToOrder(saved), settings.currency)).catch((e) => console.error('[push]', e.message));
-    res.status(201).json({ code, total, items: lines });
+    res.status(201).json({ code, total, items: lines, delivery_fee: fee, delivery_area: area });
   });
 
   /* ---------------- admin auth ---------------- */
   const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many attempts. Try again in 15 minutes.' });
+  // Everyone's password is different, so the password alone says who it is.
+  const staffWithPassword = async (password) => {
+    const right = await Promise.all(staff.map((p) => checkPassword(password, p.hash)));
+    return staff[right.indexOf(true)];
+  };
   app.post('/api/admin/login', loginLimiter, async (req, res) => {
-    const role = auth.passwordMatches(req.body?.password) ? 'owner'
-      : staff && await checkPassword(str(req.body?.password, 100), staff.hash) ? 'staff' : null;
-    if (!role) return res.status(401).json({ error: 'That password is not right.' });
-    auth.issue(res, role);
-    res.json({ ok: true, role });
+    if (auth.passwordMatches(req.body?.password)) { auth.issue(res); return res.json({ ok: true, role: 'owner', name: 'Owner' }); }
+    const person = await staffWithPassword(str(req.body?.password, 100));
+    if (!person) return res.status(401).json({ error: 'That password is not right.' });
+    auth.issue(res, person.version);
+    res.json({ ok: true, role: 'staff', name: person.name });
   });
   app.post('/api/admin/logout', (req, res) => { auth.clear(res); res.json({ ok: true }); });
   app.post('/api/admin/logout-all', auth.requireOwner, async (req, res) => {
@@ -209,41 +227,70 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     auth.signOutEverywhere(res);
     res.json({ ok: true });
   });
-  app.get('/api/admin/session', (req, res) => { const role = auth.roleOf(req); res.json({ authed: !!role, role }); });
+  app.get('/api/admin/session', (req, res) => { const u = auth.sessionOf(req); res.json({ authed: !!u, role: u?.role ?? null, name: u?.name ?? '' }); });
 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
   // Staff may only use what's listed here; anything else, including routes added later, is the owner's.
-  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/],
+  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/], ['GET', /^\/orders\/[^/]+\/history$/],
     ['GET', /^\/push$/], ['POST', /^\/push\/(subscribe|unsubscribe|test)$/]];
   admin.use((req, res, next) => {
-    if (req.role === 'owner' || STAFF_CAN.some(([m, p]) => m === req.method && p.test(req.path))) return next();
+    if (req.user.role === 'owner' || STAFF_CAN.some(([m, p]) => m === req.method && p.test(req.path))) return next();
     res.status(403).json({ error: 'Only the owner can do this.' });
   });
 
-  /* staff login */
-  const saveStaff = async (next) => {
-    await db.run(`INSERT INTO settings (key, value) VALUES ('staff_login', ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [next ? JSON.stringify(next) : '']);
-    staff = next; // a new version signs out every staff device
-    await push.clearStaff(); // and they stop getting customers' details
+  /* staff logins */
+  const staffList = () => ({ staff: staff.map(({ id, name }) => ({ id, name })) });
+  const readPassword = async (raw, exceptId) => {
+    const password = str(raw, 200);
+    if (password.length < 8 || password.length > 100) return { error: 'The password needs at least 8 characters.' };
+    const other = await staffWithPassword(password);
+    if (auth.passwordMatches(password) || (other && other.id !== exceptId)) return { error: 'That password is already used. Choose a different one.' };
+    return { hash: await hashPassword(password), version: crypto.randomUUID() };
   };
-  admin.get('/staff', (req, res) => res.json({ enabled: !!staff }));
-  admin.put('/staff', async (req, res) => {
-    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-    if (password.length < 8 || password.length > 100) return res.status(422).json({ error: 'Use at least 8 characters.' });
-    if (auth.passwordMatches(password)) return res.status(422).json({ error: 'Choose a different password from your own.' });
-    await saveStaff({ hash: await hashPassword(password), version: crypto.randomUUID() });
-    res.json({ enabled: true });
+  const readName = (raw, exceptId) => {
+    const name = str(raw, 30);
+    if (name.length < 2) return { error: 'Enter their name.' };
+    if (staff.some((p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase()) || name.toLowerCase() === 'owner') return { error: 'That name is already used.' };
+    return { name };
+  };
+  admin.get('/staff', (req, res) => res.json(staffList()));
+  admin.post('/staff', async (req, res) => {
+    if (staff.length >= MAX_STAFF) return res.status(422).json({ error: `You can have up to ${MAX_STAFF} staff logins.` });
+    const n = readName(req.body?.name);
+    if (n.error) return res.status(422).json({ error: n.error });
+    const p = await readPassword(req.body?.password);
+    if (p.error) return res.status(422).json({ error: p.error });
+    await db.run('INSERT INTO staff (id, name, hash, version) VALUES (?,?,?,?)', [crypto.randomUUID(), n.name, p.hash, p.version]);
+    await loadStaff();
+    res.status(201).json(staffList());
   });
-  admin.delete('/staff', async (req, res) => { await saveStaff(null); res.json({ enabled: false }); });
+  // A new password signs that person out everywhere, and stops their notifications.
+  admin.put('/staff/:id', async (req, res) => {
+    if (!staff.some((x) => x.id === req.params.id)) return res.status(404).json({ error: 'That person was already removed.' });
+    const p = await readPassword(req.body?.password, req.params.id);
+    if (p.error) return res.status(422).json({ error: p.error });
+    await db.run('UPDATE staff SET hash = ?, version = ? WHERE id = ?', [p.hash, p.version, req.params.id]);
+    await loadStaff();
+    await push.clearRole(`staff:${req.params.id}`);
+    res.json(staffList());
+  });
+  admin.delete('/staff/:id', async (req, res) => {
+    await db.run('DELETE FROM staff WHERE id = ?', [req.params.id]);
+    await loadStaff();
+    await push.clearRole(`staff:${req.params.id}`); // they stop getting customers' details
+    res.json(staffList());
+  });
 
   /* orders */
+  // Each order with its latest change, so the card can say who did it.
+  const last = (col) => `(SELECT ${col} FROM order_events e WHERE e.order_id = orders.id ORDER BY e.id DESC LIMIT 1) AS last_${col}`;
+  const ORDERS = `SELECT *, ${last('who')}, ${last('what')}, ${last('at')} FROM orders`;
   admin.get('/orders', async (req, res) => {
     const status = ORDER_STATUSES.includes(req.query.status) ? req.query.status : null;
     const rows = status
-      ? await db.all('SELECT * FROM orders WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 500', [status])
-      : await db.all('SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 500');
+      ? await db.all(`${ORDERS} WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 500`, [status])
+      : await db.all(`${ORDERS} ORDER BY created_at DESC, id DESC LIMIT 500`);
     const counts = Object.fromEntries((await db.all('SELECT status, COUNT(*) n FROM orders GROUP BY status')).map((r) => [r.status, r.n]));
     const currency = (await db.get("SELECT value FROM settings WHERE key = 'currency'"))?.value ?? '';
     res.json({ orders: rows.map(rowToOrder), counts, currency });
@@ -259,8 +306,19 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       total = req.body.total === null || req.body.total === '' ? null : Number(req.body.total);
       if (total !== null && !(Number.isFinite(total) && total >= 0)) return res.status(422).json({ error: 'Total must be a number.' });
     }
-    await db.run("UPDATE orders SET status = ?, admin_note = ?, total = ?, updated_at = datetime('now') WHERE id = ?", [status, note, total, o.id]);
-    res.json(rowToOrder(await db.get('SELECT * FROM orders WHERE id = ?', [o.id])));
+    const did = [
+      status !== o.status && (status === 'new' ? 'Moved back to New' : status === 'ready' ? 'Marked ready' : status[0].toUpperCase() + status.slice(1)),
+      total !== o.total && (total === null ? 'Total removed' : `Total set to ${total.toLocaleString('en-IN')}`),
+      note !== o.admin_note && 'Note changed',
+    ].filter(Boolean);
+    await db.batch([
+      ["UPDATE orders SET status = ?, admin_note = ?, total = ?, updated_at = datetime('now') WHERE id = ?", [status, note, total, o.id]],
+      ...did.map((what) => ['INSERT INTO order_events (order_id, who, what) VALUES (?,?,?)', [o.id, req.user.name, what]]),
+    ]);
+    res.json(rowToOrder(await db.get(`${ORDERS} WHERE id = ?`, [o.id])));
+  });
+  admin.get('/orders/:id/history', async (req, res) => {
+    res.json(await db.all('SELECT who, what, at FROM order_events WHERE order_id = ? ORDER BY id DESC LIMIT 50', [req.params.id]));
   });
 
   /* products */
@@ -272,7 +330,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     const p = {
       name: str(body.name ?? existing?.name, 80),
       description: str(body.description ?? existing?.description, 400),
-      section: SECTIONS.includes(body.section) ? body.section : existing?.section ?? 'cookies',
+      section: sectionsOf(look).some((x) => x.id === body.section) ? body.section : existing?.section ?? sectionsOf(look)[0].id,
       image: str(body.image ?? existing?.image, 500),
       image_alt: str(body.image_alt ?? existing?.image_alt, 200),
       tag: str(body.tag ?? existing?.tag, 24),
@@ -339,6 +397,15 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     res.json({ ok: true });
   });
 
+  /* menu sections */
+  admin.put('/sections', async (req, res) => {
+    const used = (await db.all('SELECT DISTINCT section FROM products')).map((r) => r.section);
+    const { sections, error } = readSections(req.body?.sections, sectionsOf(look), used, slugify);
+    if (error) return res.status(422).json({ error });
+    await saveSettings({ menu_sections: JSON.stringify(sections) });
+    res.json({ sections });
+  });
+
   /* image uploads: stored in the database (see db.js) */
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -359,9 +426,9 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     });
   });
 
-  // Delete an uploaded photo once no product points at it any more.
+  // Delete an uploaded photo once nothing (an item, the shop page or the logo) uses it any more.
   async function removeOrphanUpload(url) {
-    if (!url?.startsWith('/uploads/')) return;
+    if (!url?.startsWith('/uploads/') || (look.shop_content || '').includes(url)) return;
     await db.run('DELETE FROM images WHERE name = ? AND NOT EXISTS (SELECT 1 FROM products WHERE image = ?)', [url.slice('/uploads/'.length), url]);
     imageCache.delete(url.slice('/uploads/'.length));
   }
@@ -376,7 +443,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   admin.post('/push/subscribe', async (req, res) => {
     const sub = req.body?.subscription;
     if (!validSub(sub)) return res.status(422).json({ error: "This device's notification details look wrong. Try again." });
-    await push.subscribe(sub, str(req.body.device, 60), `https://${req.get('host')}`, req.role);
+    await push.subscribe(sub, str(req.body.device, 60), `https://${req.get('host')}`, req.user.role === 'staff' ? `staff:${req.user.id}` : 'owner');
     res.status(201).json({ ok: true, devices: await push.count() });
   });
   admin.post('/push/unsubscribe', async (req, res) => {
@@ -406,29 +473,11 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     res.status(ok ? 200 : 502).json({ ok, to, results, ...(ok ? {} : { error: 'No account could send the test email.' }) });
   });
   admin.put('/settings', async (req, res) => {
-    const b = req.body ?? {};
-    const next = {
-      shop_name: str(b.shop_name, 30),
-      shop_tagline: str(b.shop_tagline, 30),
-      shop_font: FONT_STYLES.some((f) => f.id === b.shop_font) ? b.shop_font : 'classic',
-      shop_theme: isTheme(b.shop_theme) ? b.shop_theme : DEFAULT_BRAND.shop_theme,
-      shop_color: isColor(b.shop_color) ? b.shop_color : DEFAULT_BRAND.shop_color,
-      currency: str(b.currency, 8),
-      instagram: str(b.instagram, 60).replace(/^@/, ''),
-      whatsapp: str(b.whatsapp, 20).replace(/[^\d]/g, ''),
-      email: str(b.email, 120),
-      ordering_open: b.ordering_open ? '1' : '0',
-      closed_message: str(b.closed_message, 300),
-      delivery_note: str(b.delivery_note, 300),
-      min_notice_days: String(noticeDays(b.min_notice_days)),
-      notify_email: emailList(b.notify_email).join(', '),
-    };
-    if (next.shop_name.length < 2) return res.status(422).json({ error: 'The shop needs a name.', fields: { shop_name: 'Enter the shop name.' } });
-    const badAlert = emailList(b.notify_email).find((e) => !validEmail(e));
-    if (badAlert) return res.status(422).json({ error: `"${badAlert}" doesn't look like an email address.`, fields: { notify_email: 'Check this address.' } });
-    if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return res.status(422).json({ error: 'That email looks incomplete.', fields: { email: 'Check the email.' } });
-    await db.batch(Object.entries(next).map(([k, v]) => ['INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [k, v]]));
-    look = next;
+    const { values, error, fields } = readSettings(req.body ?? {}, look, shopDate());
+    if (error) return res.status(422).json({ error, fields });
+    const before = parse(look.shop_content, {});
+    await saveSettings(values);
+    for (const url of [before.logo, ...Object.values(before.photos || {})]) await removeOrphanUpload(url);
     res.json(await adminSettings());
   });
 
@@ -479,14 +528,14 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       setHeaders: (res, file) => { if (file.endsWith('admin-sw.js')) res.set('Cache-Control', 'no-cache'); },
     }));
     const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
-    // The page says which colours the shop uses, so it doesn't flash the default ones first.
-    // Checked again here because these values go straight into the HTML.
+    // The page carries the shop's name, colours and words, so it doesn't flash the original ones
+    // first. It's data, not a script; "<" is escaped so text can't break out of the tag.
     app.get('/{*path}', (req, res) => {
-      const theme = isTheme(look.shop_theme) ? look.shop_theme : DEFAULT_BRAND.shop_theme;
-      const color = isColor(look.shop_color) ? look.shop_color : DEFAULT_BRAND.shop_color;
+      const shop = publicSettings(look, shopDate());
+      const json = JSON.stringify(shop).replace(/</g, '\\u003c');
       res.set('Cache-Control', 'no-cache').type('html').send(indexHtml
-        .replace('<html lang="en"', `<html lang="en" data-theme="${theme}" data-color="${color}"`)
-        .replace(/(<meta name="theme-color" content=")[^"]*/, `$1${themeVars(theme, color)['--cream']}`));
+        .replace(/(<meta name="theme-color" content=")[^"]*/, (m, start) => start + themeVars(shop.shop_theme, shop.shop_color)['--cream'])
+        .replace('<div id="root">', () => `<script type="application/json" id="shop-settings">${json}</script>\n<div id="root">`));
     });
   }
 

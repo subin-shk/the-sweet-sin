@@ -76,13 +76,28 @@ export default function Orders({ call, onNewCount }) {
       )}
 
       <div className="adm-orders">
-        {data.orders.map((o) => <OrderCard key={o.id} o={o} currency={currency} onUpdate={update} />)}
+        {data.orders.map((o) => <OrderCard key={o.id} o={o} currency={currency} call={call} onUpdate={update} />)}
       </div>
     </section>
   );
 }
 
-function OrderCard({ o, currency, onUpdate }) {
+/** "Confirmed by Asha · 25 Dec, 12:56", which opens to show every change. */
+function History({ o, call }) {
+  const [all, setAll] = useState(null);
+  useEffect(() => { setAll(null); }, [o.last_at, o.last_what]);
+  if (!o.last_who) return null;
+  const load = () => call(`/api/admin/orders/${o.id}/history`).then(setAll).catch(() => setAll([]));
+  const line = (e) => `${e.what} by ${e.who} · ${fmtPlaced(e.at)}`;
+  return (
+    <details key={o.last_at + o.last_what} className="adm-history" onToggle={(e) => e.currentTarget.open && !all && load()}>
+      <summary>{line({ who: o.last_who, what: o.last_what, at: o.last_at })}</summary>
+      <ul>{all ? all.map((e, i) => <li key={i}>{line(e)}</li>) : <li>Loading…</li>}</ul>
+    </details>
+  );
+}
+
+function OrderCard({ o, currency, call, onUpdate }) {
   const [note, setNote] = useState(o.admin_note);
   const [total, setTotal] = useState(o.total ?? '');
   const [msg, setMsg] = useState('');
@@ -129,6 +144,9 @@ function OrderCard({ o, currency, onUpdate }) {
             <span>{l.price != null ? formatPrice(l.price * l.qty, currency) : <em className="adm-muted">price not set</em>}</span>
           </li>
         ))}
+        {o.delivery_fee != null && (
+          <li><span>Delivery{o.delivery_area && ` (${o.delivery_area})`}</span><span>{o.delivery_fee ? formatPrice(o.delivery_fee, currency) : 'Free'}</span></li>
+        )}
       </ul>
 
       <div className="adm-order-foot">
@@ -138,13 +156,14 @@ function OrderCard({ o, currency, onUpdate }) {
             onChange={(e) => setTotal(e.target.value)} />
         </label>
         <label className="field adm-grow">
-          <span>Note for yourself <span className="optional">only you see this</span></span>
+          <span>Private note <span className="optional">customers don't see this</span></span>
           <input value={note} maxLength={1000} placeholder="e.g. Delivery charge 150, paid cash" onChange={(e) => setNote(e.target.value)} />
         </label>
         <button className="btn btn-primary adm-sm" type="button" disabled={!dirty}
           onClick={() => save({ admin_note: note, total: total === '' ? null : Number(total) })}>Save total &amp; note</button>
       </div>
       <p className="adm-msg" role="status">{msg}</p>
+      <History o={o} call={call} />
 
       <div className="adm-next">
         <p className="adm-muted">{STATUS_HELP[o.status]}</p>

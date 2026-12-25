@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatPrice, imageProps } from '../api.js';
+import Sections from './Sections.jsx';
+import { uploadPhoto } from './ui.jsx';
 
-const SECTIONS = [['cookies', 'Cookies'], ['boxes', 'Boxes & bento'], ['cakes', 'Cakes']];
-const EMPTY = { name: '', description: '', section: 'cookies', price: '', tag: '', image: '', image_alt: '', available: true, visible: true,
+const EMPTY = { name: '', description: '', price: '', tag: '', image: '', image_alt: '', available: true, visible: true,
   options: [], allows_message: false };
 const CAKE_SIZES = [{ label: '1 lb', price: '' }, { label: '2 lb', price: '' }, { label: '3 lb', price: '' }];
 
@@ -15,6 +16,8 @@ function priceSummary(p, currency) {
 export default function Products({ call }) {
   const [items, setItems] = useState([]);
   const [currency, setCurrency] = useState('NPR');
+  const [sections, setSections] = useState([]);
+  const [editSections, setEditSections] = useState(false);
   const [state, setState] = useState('loading');
   const [editing, setEditing] = useState(null); // null | 'new' | product
   const [msg, setMsg] = useState('');
@@ -22,7 +25,7 @@ export default function Products({ call }) {
   const load = async () => {
     try {
       const [p, s] = await Promise.all([call('/api/admin/products'), call('/api/admin/settings')]);
-      setItems(p); setCurrency(s.currency); setState('ready');
+      setItems(p); setCurrency(s.currency); setSections(s.sections); setState('ready');
     } catch { setState('error'); }
   };
   useEffect(() => { load(); }, []);
@@ -57,12 +60,15 @@ export default function Products({ call }) {
     <section>
       <div className="adm-head">
         <h1>Menu items</h1>
-        <button className="btn btn-primary adm-sm" type="button" onClick={() => setEditing('new')}>+ Add item</button>
+        <div className="adm-head-actions">
+          <button className="btn btn-ghost adm-sm" type="button" onClick={() => setEditSections(true)} disabled={state !== 'ready'}>Sections</button>
+          <button className="btn btn-primary adm-sm" type="button" onClick={() => setEditing('new')} disabled={state !== 'ready'}>+ Add item</button>
+        </div>
       </div>
       <p className="adm-msg" role="status">{msg}</p>
       {state === 'error' && <p className="adm-empty">Couldn't load the menu. <button className="adm-link" onClick={load}>Try again</button></p>}
 
-      {state === 'ready' && SECTIONS.map(([key, title]) => {
+      {state === 'ready' && sections.map(({ id: key, name: title }) => {
         const list = items.filter((x) => x.section === key);
         return (
           <div key={key} className="adm-group">
@@ -94,8 +100,12 @@ export default function Products({ call }) {
         );
       })}
 
+      {editSections && (
+        <Sections call={call} sections={sections} countIn={(id) => items.filter((x) => x.section === id).length}
+          onClose={() => setEditSections(false)} onSaved={(list) => { setSections(list); setEditSections(false); flash('Saved your sections'); }} />
+      )}
       {editing && (
-        <Editor call={call} item={editing === 'new' ? null : editing} currency={currency}
+        <Editor call={call} sections={sections} item={editing === 'new' ? null : editing} currency={currency}
           onClose={() => setEditing(null)} onDelete={(p) => { setEditing(null); del(p); }}
           onSaved={(saved, isNew) => {
             setItems((xs) => (isNew ? [...xs, saved] : xs.map((x) => (x.id === saved.id ? saved : x)))
@@ -116,10 +126,10 @@ function Switch({ on, onClick, label, title }) {
   );
 }
 
-function Editor({ call, item, currency, onClose, onSaved, onDelete }) {
+function Editor({ call, sections, item, currency, onClose, onSaved, onDelete }) {
   const [f, setF] = useState(() => (item
     ? { ...item, price: item.price ?? '', options: item.options.map((o) => ({ label: o.label, price: o.price ?? '' })) }
-    : EMPTY));
+    : { ...EMPTY, section: sections[0].id }));
   const hasSizes = f.options.length > 0;
   const setOption = (i, k, v) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }));
   // Picking the Cakes section on a new item starts it with the usual sizes and a message box.
@@ -149,8 +159,7 @@ function Editor({ call, item, currency, onClose, onSaved, onDelete }) {
     if (!file) return;
     setUploading(true); setMsg('');
     try {
-      const form = new FormData(); form.append('image', await shrinkPhoto(file));
-      const { url } = await call('/api/admin/upload', { method: 'POST', form });
+      const url = await uploadPhoto(call, file);
       setF((x) => ({ ...x, image: url, image_alt: x.image_alt || x.name }));
     } catch (e) { setMsg(e.message); }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
@@ -207,7 +216,7 @@ function Editor({ call, item, currency, onClose, onSaved, onDelete }) {
                 </Field>
               )}
               <Field label="Section">
-                <select value={f.section} onChange={setSection}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <select value={f.section} onChange={setSection}>{sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
               </Field>
             </div>
 
@@ -261,30 +270,4 @@ function Field({ label, error, hint, children }) {
       {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
     </label>
   );
-}
-
-/**
- * Phone photos are often 4000px and several MB. Cards never show them wider than
- * ~800px (1600px on sharp screens), so scale down and re-encode before uploading:
- * faster uploads, a faster shop, and a small database. Falls back to the original
- * file if the browser can't decode it or the result isn't actually smaller.
- */
-async function shrinkPhoto(file, maxSide = 1600) {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close?.();
-    const encode = (type) => new Promise((res) => canvas.toBlob(res, type, 0.82));
-    let blob = await encode('image/webp');
-    if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg');
-    if (!blob || blob.size >= file.size) return file;
-    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
-  } catch {
-    return file;
-  }
 }

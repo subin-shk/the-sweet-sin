@@ -27,7 +27,7 @@ export async function createPush(db, { send = webpush.sendNotification } = {}) {
       [endpoint, keys.p256dh, keys.auth, device, site, role]);
     },
     async unsubscribe(endpoint) { await db.run('DELETE FROM push_subs WHERE endpoint = ?', [endpoint]); },
-    async clearStaff() { await db.run("DELETE FROM push_subs WHERE role = 'staff'"); },
+    async clearRole(role) { await db.run('DELETE FROM push_subs WHERE role = ?', [role]); },
     async clear() { await db.run('DELETE FROM push_subs'); },
     /** Sends to every phone (or just one); forgets phones that have turned notifications off. */
     async notify(message, onlyEndpoint) {

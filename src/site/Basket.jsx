@@ -2,12 +2,19 @@ import NoticeAhead from './NoticeAhead.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Photo from './Photo.jsx';
 import { api, formatPrice, imageProps } from '../api.js';
+import { WEEKDAYS, dateProblem, deliveryFee, nextOpenDate } from '../ordering.js';
 
 const CloseIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>;
 const BackIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" /></svg>;
 
-const noticeHint = (days) => days >= 2 ? `Everything is baked to order, so please order at least ${days} days ahead.`
-  : days === 1 ? 'Everything is baked to order, so the earliest date is tomorrow.' : 'Everything is baked to order.';
+const noticeHint = (days, closed) => (days >= 2 ? `Everything is baked to order, so please order at least ${days} days ahead.`
+  : days === 1 ? 'Everything is baked to order, so the earliest date is tomorrow.' : 'Everything is baked to order.')
+  + (closed.length ? ` Closed on ${closed.map((d) => `${WEEKDAYS[d]}s`).join(' and ')}.` : '');
+
+/** The delivery line under the items: "Delivery (Thamel)  NPR 150". */
+const DeliveryRow = ({ fee, area, currency }) => (fee == null ? null : (
+  <div className="summary summary-small"><span>Delivery{area ? ` (${area})` : ''}</span><span>{fee ? formatPrice(fee, currency) : 'Free'}</span></div>
+));
 
 const localDate = (offsetDays) => {
   const d = new Date(); d.setDate(d.getDate() + offsetDays);
@@ -105,7 +112,7 @@ export default function Basket({ open, onClose, lines, settings, setQty, setMess
               })}
             </div>
             <div className="drawer-foot">
-              <div className="summary"><span>Total</span><strong>{!n ? '—' : allPriced ? formatPrice(total, cur) : 'To be confirmed'}</strong></div>
+              <div className="summary"><span>{['fixed', 'areas'].includes(settings.delivery_mode) ? 'Total before delivery' : 'Total'}</span><strong>{!n ? '—' : allPriced ? formatPrice(total, cur) : 'To be confirmed'}</strong></div>
               {settings.ordering_open && n > 0 && <NoticeAhead days={settings.min_notice_days} className="compact" />}
               {settings.ordering_open ? (
                 <p className="notice">No payment online. We call to confirm your order, then you pay on pickup or delivery.</p>
@@ -136,15 +143,28 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
   const [form, setForm] = useState(() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || '{}'); } catch { /* ignore */ }
-    return { name: saved.name || '', phone: saved.phone || '', email: saved.email || '', fulfilment: saved.fulfilment || 'pickup',
-      address: saved.address || '', date: '', notes: '', website: '' };
+    return { name: saved.name || '', phone: saved.phone || '', email: saved.email || '', fulfilment: settings.delivery_mode === 'off' ? 'pickup' : saved.fulfilment || 'pickup',
+      address: saved.address || '', area: settings.delivery_areas.some((a) => a.name === saved.area) ? saved.area : '', date: '', notes: '', website: '' };
   });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const formRef = useRef(null);
 
-  const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: undefined })); };
+  const delivering = form.fulfilment === 'delivery';
+  const byArea = delivering && settings.delivery_mode === 'areas';
+  const fee = delivering ? deliveryFee(settings, form.area) : null;
+  const minDate = localDate(settings.min_notice_days ?? 2);
+  const firstOpen = nextOpenDate(minDate, settings) || minDate;
+  // Say straight away when a day is closed or full, instead of after "Place order".
+  const setDate = (e) => {
+    const date = e.target.value;
+    setMessage('');
+    setForm((f) => ({ ...f, date }));
+    setErrors((x) => ({ ...x, date: date && date.length === 10 && date >= '2000' ? dateProblem(date, minDate, settings) || undefined : undefined }));
+  };
+
+  const set = (k) => (e) => { setMessage(''); setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: undefined })); };
 
   async function submit(e) {
     e.preventDefault();
@@ -155,7 +175,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
         body: { ...form, items: lines.map((l) => ({ id: l.product.id, qty: l.qty, size: l.size, message: l.message })) },
       });
       try {
-        localStorage.setItem(CHECKOUT_KEY, JSON.stringify({ name: form.name, phone: form.phone, email: form.email, fulfilment: form.fulfilment, address: form.address }));
+        localStorage.setItem(CHECKOUT_KEY, JSON.stringify({ name: form.name, phone: form.phone, email: form.email, fulfilment: form.fulfilment, address: form.address, area: form.area }));
       } catch { /* ignore */ }
       onDone(res, { name: form.name, phone: form.phone, fulfilment: form.fulfilment, date: form.date });
     } catch (err) {
@@ -191,7 +211,7 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
         <fieldset className={`field choice ${errors.fulfilment ? 'has-error' : ''}`}>
           <legend>How would you like it?</legend>
           <div className="choice-row">
-            {[['pickup', 'Pickup'], ['delivery', 'Delivery']].map(([v, l]) => (
+            {[['pickup', 'Pickup'], ...(settings.delivery_mode === 'off' ? [] : [['delivery', 'Delivery']])].map(([v, l]) => (
               <label key={v} className={`choice-opt ${form.fulfilment === v ? 'on' : ''}`}>
                 <input type="radio" name="fulfilment" value={v} checked={form.fulfilment === v} onChange={set('fulfilment')} />{l}
               </label>
@@ -199,11 +219,17 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
           </div>
         </fieldset>
 
+        {byArea && field('area', 'Your area', (
+          <select {...common('area')} required>
+            <option value="">Choose your area</option>
+            {settings.delivery_areas.map((a) => <option key={a.name} value={a.name}>{a.name} ({a.fee ? formatPrice(a.fee, settings.currency) : 'free'})</option>)}
+          </select>
+        ))}
         {form.fulfilment === 'delivery' &&
           field('address', 'Delivery address', <textarea {...common('address')} rows={2} autoComplete="street-address" maxLength={300} />, settings.delivery_note)}
 
         {field('date', form.fulfilment === 'delivery' ? 'Delivery date' : 'Pickup date',
-          <input {...common('date')} type="date" min={localDate(settings.min_notice_days ?? 2)} required />, noticeHint(settings.min_notice_days ?? 2))}
+          <input {...common('date')} onChange={setDate} type="date" min={firstOpen} required />, noticeHint(settings.min_notice_days ?? 2, settings.closed_days))}
 
         {field('notes', <>Notes <span className="optional">optional</span></>, <textarea {...common('notes')} rows={2} maxLength={600} placeholder="A message for a gift, a preferred time…" />)}
 
@@ -214,7 +240,8 @@ function CheckoutForm({ lines, total, allPriced, settings, onDone }) {
       </div>
 
       <div className="drawer-foot">
-        <div className="summary"><span>Total</span><strong>{allPriced ? formatPrice(total, settings.currency) : 'To be confirmed'}</strong></div>
+        <DeliveryRow fee={fee} area={form.area} currency={settings.currency} />
+        <div className="summary"><span>Total</span><strong>{allPriced ? formatPrice(total + (fee || 0), settings.currency) : 'To be confirmed'}</strong></div>
         <div className="drawer-actions">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Placing order…' : 'Place order'}</button>
         </div>
@@ -244,6 +271,7 @@ function Confirmation({ done, settings, onClose }) {
               </li>
             ))}
           </ul>
+          <DeliveryRow fee={done.delivery_fee} area={done.delivery_area} currency={settings.currency} />
           <div className="summary"><span>Total</span><strong>{done.total != null ? formatPrice(done.total, settings.currency) : 'To be confirmed'}</strong></div>
           <p className="field-hint">Keep your order number handy in case you need to reach us.</p>
         </div>

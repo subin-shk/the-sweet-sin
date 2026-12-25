@@ -1,0 +1,158 @@
+import Wordmark from '../Wordmark.jsx';
+import Rich from '../site/Rich.jsx';
+import { CUSTOM_THEME, FONT_STYLES, THEMES, bodyFont, fontStyle, headingFont, themeVars } from '../brand.js';
+import { DEFAULT_TEXT, PARTS, PHOTOS, WORDS, photoProps } from '../content.js';
+import { Field, PhotoPicker, Toggle } from './ui.jsx';
+
+/** Settings pages for how the shop looks. Each gets: f (the draft), set(key)(event), put(key, value), putContent(part, changes). */
+
+function Preview({ f }) {
+  const font = fontStyle(f.shop_font);
+  const t = f.content.text;
+  return (
+    <div className="adm-brand-preview" style={{ ...themeVars(f.shop_theme, f.shop_color), '--serif': headingFont(font), '--sans': bodyFont(font) }}>
+      <span className="adm-preview-label">Preview</span>
+      <Wordmark name={f.shop_name || ' '} tagline={f.shop_tagline} logo={f.content.logo} />
+      <p className="adm-preview-h"><Rich text={`${t.hero_line1} ${t.hero_line2}`} /></p>
+      <p className="adm-preview-p">{t.hero_text}</p>
+      <span className="adm-preview-btn" aria-hidden="true">Order now</span>
+    </div>
+  );
+}
+
+export function NameLogo({ f, set, putContent, call, onBusy }) {
+  return (
+    <>
+      <Preview f={f} />
+      <Field label="Shop name"><input value={f.shop_name} onChange={set('shop_name')} maxLength={30} required /></Field>
+      <Field label="Small line under the name" optional><input value={f.shop_tagline} onChange={set('shop_tagline')} maxLength={30} placeholder="e.g. Patisserie" /></Field>
+      <h3 className="adm-h3">Logo <span className="optional">optional</span></h3>
+      <p className="field-hint adm-fieldset-note">Shown instead of the written name. A PNG picture with a clear background looks best.</p>
+      <PhotoPicker logo call={call} onBusy={onBusy} value={f.content.logo} shown={f.content.logo} label="Your logo" shape="Wide or square picture"
+        resetLabel="Remove logo, show the name" onChange={(url) => putContent('logo', url)} />
+    </>
+  );
+}
+
+export function Colours({ f, set }) {
+  return (
+    <>
+      <Preview f={f} />
+      <div className="field">
+        <span id="theme-label">Colours</span>
+        <div className="adm-fonts" role="radiogroup" aria-labelledby="theme-label">
+          {[...THEMES, { id: CUSTOM_THEME, label: 'Your own colour' }].map((t) => (
+            <label key={t.id} className={`adm-font ${f.shop_theme === t.id ? 'on' : ''}`}>
+              <input type="radio" name="shop_theme" value={t.id} checked={f.shop_theme === t.id} onChange={set('shop_theme')} />
+              <span className="adm-swatches" style={themeVars(t.id, f.shop_color)} aria-hidden="true"><i /><i /><i /><i /></span>
+              <span className="adm-font-p">{t.label}</span>
+            </label>
+          ))}
+        </div>
+        {f.shop_theme === CUSTOM_THEME && (
+          <label className="adm-color">
+            <input type="color" value={f.shop_color} onChange={set('shop_color')} />
+            <span><b>Tap to choose your main colour</b>
+              <small>The rest is matched to it. Light colours are darkened so your text stays easy to read.</small></span>
+          </label>
+        )}
+        <span className="field-hint">Changes the colours of the shop and this admin page when you save.</span>
+      </div>
+      <div className="field">
+        <span id="font-label">Lettering</span>
+        <div className="adm-fonts" role="radiogroup" aria-labelledby="font-label">
+          {FONT_STYLES.map((s) => (
+            <label key={s.id} className={`adm-font ${f.shop_font === s.id ? 'on' : ''}`}>
+              <input type="radio" name="shop_font" value={s.id} checked={f.shop_font === s.id} onChange={set('shop_font')} />
+              <span className="adm-font-h" style={{ fontFamily: headingFont(s) }}>Sweet treats</span>
+              <span className="adm-font-p" style={{ fontFamily: bodyFont(s) }}>{s.label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Words({ f, putContent }) {
+  const { text, show } = f.content;
+  const write = (changes) => putContent('text', { ...text, ...changes });
+  return (
+    <>
+      <p className="adm-tip">Tip: put stars around a word to show it in your colour, like bold in WhatsApp.
+        <span>Loved *deeply* <i aria-hidden="true">→</i> Loved <em>deeply</em></span></p>
+      {WORDS.map((g, i) => {
+        const changed = g.fields.some((x) => text[x.key] !== DEFAULT_TEXT[x.key]);
+        return (
+          <details key={g.id} className="adm-group-box" open={i === 0}>
+            <summary><b>{g.title}</b><small>{show[g.id] === false ? 'Hidden from your shop right now' : g.about}</small></summary>
+            <div>
+              {g.fields.map((x) => (
+                <Field key={x.key} label={x.label} optional={x.optional} hint={x.hint}>
+                  {x.rows
+                    ? <textarea rows={x.rows} value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />
+                    : <input value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />}
+                </Field>
+              ))}
+              {changed && <button type="button" className="adm-link adm-reset"
+                onClick={() => write(Object.fromEntries(g.fields.map((x) => [x.key, x.value])))}>Put back the original words</button>}
+            </div>
+          </details>
+        );
+      })}
+    </>
+  );
+}
+
+export function Photos({ f, putContent, call, onBusy }) {
+  return (
+    <>
+      <p className="field-hint adm-fieldset-note">Any phone photo works. Photos of your menu items are changed in the <b>Menu items</b> tab.</p>
+      <div className="adm-pics">
+        {PHOTOS.map((x) => (
+          <PhotoPicker key={x.key} call={call} onBusy={onBusy} label={x.label} shape={x.shape} value={f.content.photos[x.key]}
+            shown={photoProps(f.content, x.key).src} onChange={(url) => putContent('photos', (old) => ({ ...old, [x.key]: url }))} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Parts({ f, putContent }) {
+  return (
+    <>
+      <p className="field-hint adm-fieldset-note">Turn off any part of the page you don't need. Nothing is deleted, so you can turn it back on later.</p>
+      {PARTS.map((x) => (
+        <Toggle key={x.key} on={f.content.show[x.key]} title={x.label} about={x.about}
+          onChange={(on) => putContent('show', { ...f.content.show, [x.key]: on })} />
+      ))}
+    </>
+  );
+}
+
+export function Announce({ f, putContent }) {
+  const a = f.content.announcement;
+  return (
+    <>
+      {a.on && a.text.trim() && <p className="announce adm-announce-preview" style={themeVars(f.shop_theme, f.shop_color)}>{a.text}</p>}
+      <Toggle on={a.on} title={a.on ? 'The announcement is showing' : 'No announcement'} about="A coloured line at the very top of your shop."
+        onChange={(on) => putContent('announcement', { ...a, on })} />
+      <Field label="Your announcement" hint={`${140 - a.text.length} letters left.`}>
+        <input value={a.text} maxLength={140} placeholder="e.g. Dashain orders are open until 5 October"
+          onChange={(e) => putContent('announcement', { ...a, text: e.target.value })} /></Field>
+    </>
+  );
+}
+
+export function ContactDetails({ f, set }) {
+  return (
+    <>
+      <p className="field-hint adm-fieldset-note">How customers can reach you. An empty one shows “Coming soon”.</p>
+      <Field label="Instagram name">
+        <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span></Field>
+      <Field label="WhatsApp number" hint="Start with 977, then the number. No spaces.">
+        <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} /></Field>
+      <Field label="Email"><input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></Field>
+    </>
+  );
+}

@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import Rich from './Rich.jsx';
 import Photo from './Photo.jsx';
 import { formatPrice, imageProps } from '../api.js';
 import { tiltHandlers } from './effects.js';
-
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
-const countWord = (n) => WORDS[n] ?? String(n);
 
 const PlusIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M7 2v10M2 7h10" /></svg>;
 const CheckIcon = () => <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" /></svg>;
@@ -65,10 +63,8 @@ function ProductCard({ p, index, currency, onAdd, wide }) {
   );
 }
 
-export default function Menu({ products, currency, onAdd, loading, error, onRetry }) {
-  const cookies = products.filter((p) => p.section === 'cookies');
-  const boxes = products.filter((p) => p.section === 'boxes');
-  const cakes = products.filter((p) => p.section === 'cakes');
+export default function Menu({ products, sections, text, currency, onAdd, loading, error, onRetry }) {
+  const filled = sections.map((s) => ({ ...s, items: products.filter((p) => p.section === s.id) })).filter((s) => s.items.length);
 
   return (
     <section className="section" id="menu" aria-labelledby="menu-title">
@@ -76,9 +72,9 @@ export default function Menu({ products, currency, onAdd, loading, error, onRetr
         <div className="section-head">
           <div className="reveal">
             <span className="eyebrow">The menu</span>
-            <h2 id="menu-title">{cookies.length ? `${countWord(cookies.length)} ${cookies.length === 1 ? 'way' : 'ways'} to fall ` : 'Ways to fall '}<em>soft.</em></h2>
+            <h2 id="menu-title"><Rich text={text.menu_title} /></h2>
           </div>
-          <p className="lede reveal">Each one is thick, tender and baked to that just-set middle. Pair them with something from our boxes, then build your order.</p>
+          {text.menu_text && <p className="lede reveal"><Rich text={text.menu_text} /></p>}
         </div>
 
         {loading && <p className="menu-state">Warming up the oven…</p>}
@@ -89,36 +85,22 @@ export default function Menu({ products, currency, onAdd, loading, error, onRetr
           </div>
         )}
 
-        {cookies.length > 0 && (
-          <div className="menu-grid">
-            {cookies.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} />)}
-          </div>
-        )}
-
-        {boxes.length > 0 && (
-          <>
-            <div className="menu-sub reveal">
-              <span className="eyebrow">Boxes &amp; bento</span>
-              <h3 className="menu-sub-title">Something to <em>share.</em></h3>
+        {filled.map((s) => {
+          const three = s.items.length === 3; // three cards share one row instead of leaving a gap
+          return (
+            <div key={s.id} className="menu-block">
+              {/* With a big heading, the section's name sits above it; without one, the name is the heading. */}
+              <div className="menu-sub reveal">
+                {s.title && <span className="eyebrow">{s.name}</span>}
+                <h3 className="menu-sub-title"><Rich text={s.title || s.name} /></h3>
+                {s.note && <p className="menu-sub-note"><Rich text={s.note} /></p>}
+              </div>
+              <div className={`menu-grid ${three ? 'menu-grid-3' : ''}`}>
+                {s.items.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} wide={three} />)}
+              </div>
             </div>
-            <div className={`menu-grid ${boxes.length === 3 ? 'menu-grid-3' : ''}`}>
-              {boxes.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} wide={boxes.length === 3} />)}
-            </div>
-          </>
-        )}
-
-        {cakes.length > 0 && (
-          <>
-            <div className="menu-sub reveal" id="cakes">
-              <span className="eyebrow">Celebration cakes</span>
-              <h3 className="menu-sub-title">Made for the <em>big days.</em></h3>
-              <p className="menu-sub-note">Choose a size, and add a message for the top of the cake in your box.</p>
-            </div>
-            <div className={`menu-grid ${cakes.length === 3 ? 'menu-grid-3' : ''}`}>
-              {cakes.map((p, i) => <ProductCard key={p.id} p={p} index={i} currency={currency} onAdd={onAdd} wide={cakes.length === 3} />)}
-            </div>
-          </>
-        )}
+          );
+        })}
       </div>
     </section>
   );

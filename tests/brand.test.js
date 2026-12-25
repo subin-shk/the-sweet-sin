@@ -55,18 +55,18 @@ test('colours can be changed in admin, and the page is sent with them', async ()
       const now = await (await fetch(s.base + '/api/admin/settings', { headers: { Cookie: cookie } })).json();
       return (await fetch(s.base + '/api/admin/settings', json('PUT', { ...now, ...over }, cookie))).json();
     };
-    assert.match(await page(), /<html lang="en" data-theme="burgundy"/);
+    assert.match(await page(), /"shop_theme":"burgundy"/);
 
     assert.equal((await save({ shop_theme: 'sage' })).shop_theme, 'sage');
     assert.equal((await (await fetch(s.base + '/api/menu')).json()).settings.shop_theme, 'sage');
-    assert.match(await page(), /data-theme="sage"[\s\S]*theme-color" content="#F8F7F0"/);
+    assert.match(await page(), /theme-color" content="#F8F7F0"[\s\S]*"shop_theme":"sage"/);
     const app = await (await fetch(s.base + '/admin.webmanifest')).json();
     assert.deepEqual([app.theme_color, app.background_color], ['#3F5B41', '#F8F7F0']);
 
     await save({ shop_theme: 'custom', shop_color: '#12ab9f' });
-    assert.match(await page(), /data-theme="custom" data-color="#12ab9f"/);
+    assert.match(await page(), /"shop_theme":"custom","shop_color":"#12ab9f"/);
     s.stop(); s = await start(); // survives a restart
-    assert.match(await page(), /data-theme="custom" data-color="#12ab9f"/);
+    assert.match(await page(), /"shop_theme":"custom","shop_color":"#12ab9f"/);
 
     const bad = await save({ shop_theme: '"><script>', shop_color: 'red;"' });
     assert.equal(bad.shop_theme, 'burgundy');

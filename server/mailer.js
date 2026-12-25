@@ -126,6 +126,7 @@ export function orderEmail(order, { currency, adminUrl }) {
     '',
     ...order.items.map(itemLine),
     '',
+    ...opt(order.delivery_fee != null, `Delivery${order.delivery_area ? ` (${order.delivery_area})` : ''}: ${order.delivery_fee ? money(order.delivery_fee, currency) : 'Free'}`),
     `Total: ${money(order.total, currency)}`,
     ...opt(order.notes, `\nCustomer note: ${order.notes}`),
     ...opt(adminUrl, `\nOpen in admin: ${adminUrl}`),
@@ -146,6 +147,7 @@ export function orderEmail(order, { currency, adminUrl }) {
       ${order.items.map((l) => `<tr><td style="padding:10px 0;border-bottom:1px solid #E5D9C8;font-size:15px">${l.qty} × ${esc(l.name)}${l.size ? ` <b style="color:#6B1F2E">${esc(l.size)}</b>` : ''}${
         l.message ? `<br><i style="color:#5B4137;font-size:13px">Message on cake: “${esc(l.message)}”</i>` : ''}</td>
         <td style="padding:10px 0;border-bottom:1px solid #E5D9C8;text-align:right;white-space:nowrap;font-size:15px">${l.price == null ? 'no price' : esc(money(l.price * l.qty, currency))}</td></tr>`).join('')}
+      ${order.delivery_fee != null ? `<tr><td style="padding:10px 0;border-bottom:1px solid #E5D9C8;font-size:15px">Delivery${order.delivery_area ? ` (${esc(order.delivery_area)})` : ''}</td><td style="padding:10px 0;border-bottom:1px solid #E5D9C8;text-align:right;font-size:15px">${order.delivery_fee ? esc(money(order.delivery_fee, currency)) : 'Free'}</td></tr>` : ''}
       <tr><td style="padding:12px 0;font-weight:600">Total</td><td style="padding:12px 0;text-align:right;font-weight:600">${esc(money(order.total, currency))}</td></tr>
     </table>
     ${order.notes ? `<p style="margin:16px 0 0;padding:12px 14px;background:#F5E6DF;border-radius:4px;font-size:14px"><b>Customer note:</b> ${esc(order.notes)}</p>` : ''}

@@ -287,7 +287,7 @@ section[id]{scroll-margin-top:70px}
   font-family:var(--serif);font-weight:400;font-style:italic;font-size:clamp(2rem,3.6vw,3.3rem);line-height:1.08;
   margin:1.2rem 0 2.4rem;color:var(--cocoa)
 }
-.pull span{color:var(--burgundy)}
+.pull em{color:var(--burgundy)}
 .notes{list-style:none;margin:0;padding:0;border-top:1px solid var(--line-strong)}
 .notes li{display:grid;grid-template-columns:6.5rem 1fr;gap:1rem;padding:1.05rem 0;border-bottom:1px solid var(--line-strong)}
 .notes b{font-size:.72rem;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--burgundy);padding-top:.25rem}
@@ -412,7 +412,7 @@ section[id]{scroll-margin-top:70px}
   .menu-toggle{display:grid}
   .nav-cta{display:none}
   .nav-links{
-    position:fixed;inset:78px 0 auto 0;flex-direction:column;align-items:flex-start;gap:0;
+    position:absolute;inset:100% 0 auto 0;flex-direction:column;align-items:flex-start;gap:0;
     background:var(--cream);padding:1rem var(--gutter) 2rem;border-bottom:1px solid var(--line);
     transform:translateY(-8px);opacity:0;visibility:hidden;transition:opacity .35s, transform .45s var(--ease), visibility .35s;
   }
@@ -436,7 +436,6 @@ section[id]{scroll-margin-top:70px}
 }
 @media (max-width:560px){
   .nav{min-height:68px}
-  .nav-links{inset:68px 0 auto 0}
   .wordmark b{font-size:1.1rem;letter-spacing:.18em;margin-right:-.18em}
   .wordmark span{font-size:.52rem;letter-spacing:.52em}
   .hero h1 .line{white-space:normal}
@@ -479,3 +478,20 @@ section[id]{scroll-margin-top:70px}
 .notice-ahead b{color:var(--burgundy);font-weight:600}
 .notice-ahead.compact{font-size:.83rem;padding:.75rem .9rem;margin:0 0 .7rem;gap:.6rem}
 .notice-ahead.compact svg{width:18px;height:18px}
+
+/* Announcement line above the header */
+.announce{background:var(--burgundy);color:var(--paper);text-align:center;font-size:.9rem;font-weight:500;line-height:1.45;padding:.6rem var(--gutter);overflow-wrap:anywhere}
+
+/* Logo picture instead of the shop name */
+.wordmark.has-logo img{height:52px;width:auto;max-width:min(240px,48vw);object-fit:contain;object-position:left center}
+.footer-word.has-logo img{height:clamp(64px,9vw,120px);width:auto;max-width:100%;object-fit:contain;object-position:left center}
+
+/* Longer headlines than the original: smaller, and allowed to wrap */
+.hero h1.long{font-size:clamp(2.5rem,4.8vw,4.6rem)}
+.hero h1.long .line{white-space:normal}
+.hero h1,.menu-sub-title,.section-head h2,.story-copy h2,.order-copy h2,.contact-head h2,.pull{overflow-wrap:break-word}
+
+/* The first menu section follows the page heading closely */
+.menu-block:first-of-type .menu-sub{margin-top:0}
+.section-head + .menu-block .menu-sub{margin-top:0}
+.summary-small{font-size:.9rem;color:var(--cocoa-2);margin-bottom:.4rem}

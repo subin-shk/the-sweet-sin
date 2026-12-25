@@ -117,10 +117,6 @@
 .adm-dialog-foot .adm-error{flex:1;margin:0}
 
 /* Settings */
-/* One column on phones and tablets, two on laptops and up */
-.adm-settings-cols{display:grid;gap:0 1.4rem;align-items:start}
-.adm-settings-cols>div{min-width:0}
-@media (min-width:960px){.adm-settings-cols{grid-template-columns:1fr 1fr}}
 .adm-settings fieldset{border:1px solid var(--line);border-radius:6px;padding:1.2rem 1.3rem .4rem;margin:0 0 1.4rem;background:var(--paper)}
 .adm-settings legend{font-family:var(--serif);font-size:1.4rem;padding:0 .4rem}
 .adm-narrow{max-width:160px}
@@ -364,3 +360,116 @@
 .adm-staff-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .adm-staff .adm-msg{margin:.6rem 0 .8rem;overflow-wrap:anywhere}
 .adm-staff b{color:var(--cocoa)}
+
+/* =========================================================
+   Settings: a list of topics, and one small page per topic
+   ========================================================= */
+.adm-set-list h1{font-size:clamp(2rem,4vw,2.8rem);margin-bottom:.4rem}
+.adm-set-list h2{font-family:var(--sans);font-size:.76rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:1.3rem 0 .5rem}
+.adm-set-list ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);overflow:hidden}
+.adm-set-list li+li{border-top:1px solid var(--line)}
+.adm-set-list button{display:flex;align-items:center;gap:.8rem;width:100%;min-height:58px;padding:.6rem 1rem;border:0;background:transparent;text-align:left;cursor:pointer}
+.adm-set-list button:hover{background:var(--cream)}
+.adm-set-list button:focus-visible{outline-offset:-3px}
+.adm-set-list button>span{flex:1;min-width:0}
+.adm-set-list b{display:block;font-weight:600;font-size:.98rem;line-height:1.35}
+.adm-set-list small{display:block;font-size:.84rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-set-list i{font-style:normal;font-size:1.3rem;color:var(--muted)}
+.adm-panel{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:1.4rem 1.6rem 1.2rem}
+.adm-panel>h2{font-size:clamp(1.7rem,3vw,2.1rem);margin-bottom:1.1rem}
+.adm-set-page{min-width:0}
+.adm-back{display:inline-flex;align-items:center;min-height:44px;padding:0 .6rem 0 0;margin-bottom:.3rem;border:0;background:none;color:var(--burgundy);font-weight:600;cursor:pointer}
+.adm-h3{font-family:var(--sans);font-size:1.02rem;font-weight:600;letter-spacing:0;line-height:1.35;margin:1.7rem 0 .5rem}
+.adm-h3:first-child{margin-top:0}
+.adm-head{flex-wrap:wrap}
+.adm-head-actions{display:flex;gap:.6rem}
+.adm-head .btn{white-space:nowrap}
+.adm-save .adm-msg{flex:1}
+.adm-set .adm-save{margin:1rem 0 0;border:1px solid var(--line);border-radius:12px;bottom:.6rem}
+@media (min-width:960px){
+  .adm-set{display:grid;grid-template-columns:300px minmax(0,1fr);gap:2rem;align-items:start}
+  .adm-back{display:none}
+  .adm-set-page{padding-top:.4rem}
+  .adm-set-list button.on{background:var(--blush-soft)}
+  .adm-set-list button.on b{color:var(--burgundy)}
+}
+@media (max-width:959px){
+  .adm-set.has-topic .adm-set-list,.adm-set:not(.has-topic) .adm-set-page{display:none}
+  .adm-panel{padding:1.1rem 1rem .9rem}
+}
+
+/* Choices, tips and boxes inside a topic */
+.adm-choices{display:grid;gap:.5rem;margin:0 0 1.2rem}
+.adm-choice{display:flex;align-items:center;gap:.8rem;min-height:52px;padding:.65rem .9rem;border:1px solid var(--line-strong);border-radius:10px;cursor:pointer}
+.adm-choice.on{border-color:var(--burgundy);box-shadow:0 0 0 1px var(--burgundy);background:var(--blush-soft)}
+.adm-choice input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--burgundy)}
+.adm-choice b{display:block;font-weight:600}
+.adm-choice small{display:block;font-size:.85rem;color:var(--cocoa-2);line-height:1.45}
+.adm-tip{font-size:.92rem;line-height:1.55;color:var(--cocoa-2);background:var(--blush-soft);border-radius:10px;padding:.8rem 1rem;margin:0 0 1rem}
+.adm-tip span{display:block;margin-top:.35rem;font-family:var(--serif);font-size:1.25rem;color:var(--cocoa)}
+.adm-tip em{color:var(--burgundy)}
+.adm-tip i{font-style:normal;margin:0 .4rem;color:var(--muted)}
+.adm-group-box{border:1px solid var(--line);border-radius:10px;margin:0 0 .7rem;background:var(--paper)}
+.adm-group-box summary{padding:.8rem 1rem;cursor:pointer;min-height:52px}
+.adm-group-box summary b{font-weight:600}
+.adm-group-box summary small{display:block;font-size:.85rem;color:var(--muted);padding-left:1.05rem}
+.adm-group-box>div{padding:.4rem 1rem .6rem}
+.adm-reset{margin-bottom:.6rem}
+.adm-announce-preview{border-radius:8px;margin-bottom:1rem}
+.adm-add{margin:.2rem 0 .6rem}
+
+/* Photos and logo */
+.adm-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.8rem;margin-bottom:.6rem}
+.adm-pic{display:flex;gap:.9rem;align-items:center;padding:.8rem;border:1px solid var(--line);border-radius:10px;min-width:0}
+.adm-pic-frame{flex:none;width:96px;height:112px;border-radius:6px;overflow:hidden;background:var(--cream-2);display:grid;place-items:center;text-align:center;font-size:.8rem;color:var(--muted)}
+.adm-pic-frame img{width:100%;height:100%;object-fit:cover}
+.adm-pic.is-logo .adm-pic-frame{width:150px;height:84px;padding:.5rem;background:var(--cream)}
+.adm-pic.is-logo img{object-fit:contain}
+.adm-pic-info{display:grid;gap:.3rem;justify-items:start;min-width:0}
+.adm-pic-info b{font-weight:600;font-size:.95rem;line-height:1.3}
+.adm-pic-info small{font-size:.82rem;color:var(--muted)}
+@media (max-width:420px){.adm-pic.is-logo{flex-direction:column;align-items:flex-start}}
+
+/* Open days, holidays, delivery areas */
+.adm-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.4rem;margin-bottom:1rem}
+.adm-days button{min-height:58px;padding:.4rem .1rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--cream-2);color:var(--muted);line-height:1.3;cursor:pointer}
+.adm-days button.on{background:#E3EEE1;border-color:#4E7A55;color:#2F5A36}
+.adm-days b{display:block;font-size:.92rem;font-weight:600}
+.adm-days small{font-size:.76rem}
+@media (max-width:480px){.adm-days{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.adm-holiday{display:grid;grid-template-columns:1fr 1fr 1.3fr auto;gap:0 .8rem;align-items:start;border:1px solid var(--line);border-radius:10px;padding:.8rem .9rem 0;margin-bottom:.7rem}
+.adm-holiday .adm-link{margin-top:1.75rem;min-height:40px}
+@media (max-width:760px){
+  .adm-holiday{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .adm-holiday .field:nth-child(3){grid-column:1 / -1}
+  .adm-holiday .adm-link{margin:-.4rem 0 .5rem;justify-self:start}
+}
+.adm-areas{display:grid;gap:.5rem;margin-bottom:1rem}
+.adm-areas .adm-add{justify-self:start}
+
+/* Staff */
+.adm-people{list-style:none;margin:0 0 1rem;padding:0;border:1px solid var(--line);border-radius:10px}
+.adm-people li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.2rem 1rem;padding:.7rem 1rem}
+.adm-people li+li{border-top:1px solid var(--line)}
+.adm-people b{font-weight:600;overflow-wrap:anywhere}
+.adm-people span{display:flex;gap:1.1rem}
+.adm-staff-form,.adm-share{border:1px solid var(--line-strong);border-radius:10px;padding:1rem;margin-bottom:.8rem;background:var(--cream)}
+.adm-staff-form>p,.adm-share p{margin:0 0 .8rem;font-size:.95rem}
+.adm-share{border-color:rgba(78,122,85,.4);background:rgba(78,122,85,.08)}
+.adm-share pre{font:inherit;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 .8rem}
+
+/* Menu sections pop-up */
+.adm-sections{width:min(620px,calc(100vw - 2rem))}
+.adm-sections-body{overflow-y:auto;padding:1.2rem 1.5rem}
+.adm-section-row{border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem .6rem;margin-bottom:.8rem}
+.adm-section-top{display:flex;align-items:end;gap:.5rem}
+.adm-section-top .field{flex:1;margin:0}
+.adm-section-row summary{cursor:pointer;font-size:.9rem;padding:.6rem 0 .5rem;color:var(--cocoa-2)}
+.adm-section-foot{margin:0;font-size:.88rem;color:var(--muted)}
+
+/* Who changed an order */
+.adm-history{font-size:.85rem;color:var(--muted);margin:0 0 .9rem}
+.adm-history summary{cursor:pointer}
+.adm-history ul{list-style:none;margin:.4rem 0 0;padding:0 0 0 1rem;display:grid;gap:.25rem}
+@media (max-width:480px){.adm-holiday{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.adm-dialog.adm-sections{width:100vw}.adm-sections-body{flex:1;padding:1.1rem 1rem}}
