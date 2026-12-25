@@ -109,3 +109,64 @@ test('the page gives the browser a head start, and only on the shop', async () =
   assert.ok(!other.includes('family=Cormorant'));
   assert.ok((await call('', 'GET', '/admin')).text.includes('family=Cormorant')); // the admin previews every font
 });
+
+const sendBackup = async (cookie, content, confirm = 'RESTORE') => {
+  const form = new FormData(); form.append('confirm', confirm);
+  form.append('backup', new Blob([typeof content === 'string' ? content : JSON.stringify(content)], { type: 'application/json' }), 'shop-backup.json');
+  const res = await fetch(base + '/api/admin/restore', { method: 'POST', headers: cookie ? { Cookie: cookie } : {}, body: form });
+  return { status: res.status, body: await res.json() };
+};
+const everything = async () => {
+  const out = {};
+  for (const t of ['products', 'orders', 'order_events', 'settings', 'staff']) out[t] = await db.all(`SELECT * FROM ${t} ORDER BY 1`);
+  out.images = (await db.all('SELECT name, type, data FROM images ORDER BY name')).map((i) => ({ ...i, data: Buffer.from(i.data).toString('base64') }));
+  out.settings = out.settings.filter((x) => x.key !== 'last_backup');
+  return JSON.parse(JSON.stringify(out));
+};
+
+test('restoring in admin puts the whole shop back', async () => {
+  const saved = (await call(owner, 'GET', '/api/admin/backup/full')).body;
+  const before = await everything();
+  // Change everything: a new order, price, name, photo, and an item removed.
+  await order('After the backup', [{ id: 'classic', qty: 2 }], inDays(9));
+  const s = (await call(owner, 'GET', '/api/admin/settings')).body;
+  await call(owner, 'PUT', '/api/admin/settings', { ...s, shop_name: 'Changed name', daily_limit: 7 });
+  const form = new FormData(); form.append('image', new Blob([PNG], { type: 'image/png' }), 'b.png');
+  const { url } = await (await fetch(base + '/api/admin/upload', { method: 'POST', headers: { Cookie: owner }, body: form })).json();
+  await call(owner, 'PUT', '/api/admin/products/classic', { image: url, price: 999 });
+  assert.notDeepEqual(await everything(), before);
+
+  const r = await sendBackup(owner, saved);
+  assert.deepEqual([r.status, r.body.products, r.body.orders], [200, before.products.length, before.orders.length]);
+  assert.deepEqual(await everything(), before); // staff too: they weren't touched
+  assert.equal((await call(owner, 'GET', url)).status, 404); // the newer photo is gone, the old one is back
+  assert.equal((await call('', 'GET', before.products.find((p) => p.id === 'classic').image)).status, 200);
+  assert.ok(!(await call('', 'GET', '/')).text.includes('Changed name')); // shows straight away
+  assert.equal((await call(staff, 'GET', '/api/admin/orders')).status, 200); // still signed in
+  assert.equal((await order('New customer', [{ id: 'classic', qty: 1 }], inDays(9))).status, 201);
+});
+
+test('a wrong, damaged or tampered backup changes nothing', async () => {
+  const good = (await call(owner, 'GET', '/api/admin/backup/full')).body;
+  const before = await everything();
+  const change = (fn) => { const b = structuredClone(good); fn(b); return b; };
+  const bad = {
+    'not JSON': 'hello', 'another file': { app: 'other' }, 'cut short': JSON.stringify(good).slice(0, 900),
+    'no orders list': change((b) => { delete b.orders; }),
+    'broken items': change((b) => { b.orders[0].items = '{oops'; }),
+    'made-up status': change((b) => { b.orders[0].status = 'x'; }),
+    'script as photo': change((b) => { b.images = [{ name: `${'a'.repeat(24)}.png`, type: 'text/html', data: Buffer.from('<script>1</script>').toString('base64') }]; }),
+    'odd photo name': change((b) => { b.images[0].name = '../../x.png'; }),
+    'script as colour': change((b) => { b.settings.shop_color = '"><script>'; }),
+    'broken sections': change((b) => { b.settings.menu_sections = '{}'; }),
+  };
+  for (const [why, content] of Object.entries(bad)) assert.equal((await sendBackup(owner, content)).status, 422, why);
+  // Passes the checks but fails while being written: the same order twice, with a new photo.
+  const twice = change((b) => { b.orders.push({ ...b.orders[0], id: 99999 }); b.images.push({ ...b.images[0], name: `${'b'.repeat(24)}.png` }); b.settings.shop_name = 'Half done'; });
+  assert.equal((await sendBackup(owner, twice)).status, 500);
+  assert.equal((await sendBackup(owner, good, 'yes')).status, 422);
+  assert.equal((await sendBackup(staff, good)).status, 403);
+  assert.equal((await sendBackup('', good)).status, 401);
+  assert.deepEqual(await everything(), before);
+  assert.equal((await sendBackup(owner, good)).status, 200, 'and a good one still works afterwards');
+});

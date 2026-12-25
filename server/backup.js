@@ -1,9 +1,19 @@
+import { isRealImage } from './security.js';
+import { ORDER_STATUSES, UPLOAD_NAME } from './rules.js';
+import { isColor } from '../src/brand.js';
+
 /**
  * Backups. The full one is a JSON file with the menu, orders, settings and photos,
- * put back with `npm run restore -- file.json`. It leaves out passwords, signing keys
+ * put back in Settings → Backup (or `npm run restore -- file.json`). It leaves out passwords, signing keys
  * and phones, so a lost file can't be used to sign in. The orders one opens in Excel.
  */
+
+/** A problem with the file itself, worded for the owner. */
+export class BackupError extends Error {}
+
 const PRIVATE = ['vapid_public', 'vapid_private', 'session_epoch', 'staff_login'];
+// About this database, not the shop: one-time upgrades done, and what the scheduled tasks last did.
+const KEEP = ['currency_npr_default', 'starter_cakes_added', 'last_morning', 'last_backup'];
 const TABLES = {
   products: ['id', 'name', 'description', 'section', 'price', 'image', 'image_alt', 'tag', 'available', 'visible', 'sort', 'options', 'allows_message', 'created_at', 'updated_at'],
   orders: ['id', 'code', 'customer_name', 'phone', 'email', 'fulfilment', 'address', 'preferred_date', 'notes', 'items', 'total', 'status', 'admin_note', 'delivery_fee', 'delivery_area', 'created_at', 'updated_at'],
@@ -27,23 +37,64 @@ export async function* fullBackup(db) {
   yield ']}\n';
 }
 
-/** Puts a backup into a database. Refuses one that already has orders, so it can't wipe a working shop. */
-export async function restoreBackup(db, file) {
-  if (file?.app !== 'sweet-sin-backup' || file.version !== 1) throw new Error("This isn't a backup from the shop's admin.");
-  for (const key of ['orders', 'products', 'order_events', 'images']) if (!Array.isArray(file[key])) throw new Error(`The backup is incomplete: ${key} is missing.`);
-  if ((await db.get('SELECT COUNT(*) n FROM orders')).n) throw new Error('This database already has orders. Restore into a new, empty one.');
+const NOT_OURS = "This isn't a backup from the shop's admin. Choose a file that starts with shop-backup.";
+const DAMAGED = 'This backup is damaged, so nothing was changed. Try another one.';
+const isList = (json) => { try { return Array.isArray(JSON.parse(json)); } catch { return false; } };
+const LISTS = ['menu_sections', 'closed_days', 'closed_dates', 'delivery_areas']; // settings that hold a list
+const DATE = /^\d{4}-\d\d-\d\d$/;
+
+/** Checks the whole file before anything is touched, since bad data could stop the shop from loading. */
+function checkBackup(file) {
+  if (file?.app !== 'sweet-sin-backup' || file.version !== 1) throw new BackupError(NOT_OURS);
+  const ok = Object.keys(TABLES).every((t) => Array.isArray(file[t]) && file[t].every((r) => r && Object.values(r).every((v) => v === null || ['string', 'number'].includes(typeof v))))
+    && Array.isArray(file.images) && file.settings && typeof file.settings === 'object'
+    && file.products.every((p) => p.id && p.name && isList(p.options ?? '[]') && (!p.image || /^(https:\/\/|\/uploads\/|\/images\/)/.test(p.image)))
+    && file.orders.every((o) => o.code && o.customer_name && o.phone && isList(o.items) && DATE.test(o.preferred_date) && ORDER_STATUSES.includes(o.status))
+    && Object.values(file.settings).every((v) => typeof v === 'string')
+    && LISTS.every((k) => file.settings[k] === undefined || isList(file.settings[k]))
+    && (!file.settings.shop_color || isColor(file.settings.shop_color));
+  if (!ok) throw new BackupError(DAMAGED);
+  return file.images.map((i) => {
+    const data = Buffer.from(String(i?.data ?? ''), 'base64');
+    // Same rules as uploading a photo, so a changed file can't slip in something that isn't one.
+    if (!UPLOAD_NAME.test(i?.name) || !isRealImage(data, i.type)) throw new BackupError(DAMAGED);
+    return { name: i.name, type: i.type, data };
+  });
+}
+
+/**
+ * Puts a backup into a database. Without `replace` it refuses one that already has orders.
+ * With it, the menu, orders, photos and settings are swapped for the backup's, all or nothing.
+ * Staff logins, passwords and phones stay as they are.
+ */
+export async function restoreBackup(db, file, { replace = false } = {}) {
+  const images = checkBackup(file);
+  if (!replace && (await db.get('SELECT 1 FROM orders LIMIT 1'))) throw new BackupError('This database already has orders. Restore into a new, empty one.');
   const rows = (table) => file[table].map((r) => {
     const cols = TABLES[table].filter((c) => r[c] !== undefined);
     return [`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((c) => r[c])];
   });
-  for (const i of file.images) await db.run('INSERT OR REPLACE INTO images (name, type, data) VALUES (?,?,?)', [i.name, i.type, Buffer.from(i.data, 'base64')]);
-  await db.batch([
-    ['DELETE FROM products'], ['DELETE FROM order_events'], // the starter menu
-    ...Object.keys(TABLES).flatMap(rows),
-    ...Object.entries(file.settings || {}).filter(([k]) => !PRIVATE.includes(k))
-      .map(([k, v]) => ['INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [k, String(v)]]),
-  ]);
-  return { products: file.products.length, orders: file.orders.length, photos: file.images.length };
+  // Photos go first, one at a time: together they could be too big to send at once. Nothing shows them until the swap.
+  const had = new Set((await db.all('SELECT name FROM images')).map((r) => r.name));
+  const added = images.filter((i) => !had.has(i.name));
+  const drop = async (names) => { for (const n of names) await db.run('DELETE FROM images WHERE name = ?', [n]); };
+  const settings = Object.entries(file.settings).filter(([k]) => !PRIVATE.includes(k) && !KEEP.includes(k));
+  const stay = [...PRIVATE, ...KEEP];
+  try {
+    for (const i of added) await db.run('INSERT INTO images (name, type, data) VALUES (?,?,?)', [i.name, i.type, i.data]);
+    await db.batch([
+      ['DELETE FROM products'], ['DELETE FROM order_events'], ['DELETE FROM orders'],
+      [`DELETE FROM settings WHERE key NOT IN (${stay.map(() => '?').join(', ')})`, stay],
+      ...Object.keys(TABLES).flatMap(rows),
+      ...settings.map(([k, v]) => ['INSERT INTO settings (key, value) VALUES (?,?)', [k, v]]),
+    ]);
+  } catch (e) {
+    await drop(added.map((i) => i.name)).catch(() => {});
+    throw e;
+  }
+  const wanted = new Set(images.map((i) => i.name));
+  await drop([...had].filter((n) => !wanted.has(n))).catch((e) => console.error('[restore] Old photos:', e.message)); // only untidy, not broken
+  return { products: file.products.length, orders: file.orders.length, photos: images.length };
 }
 
 /** One spreadsheet cell. Text that a spreadsheet would run as a formula gets a ' in front. */

@@ -504,3 +504,11 @@
 .adm-link-card p{font-size:.88rem;line-height:1.45;color:var(--cocoa-2);margin:.2rem 0}
 .adm-link-card small{color:var(--muted)}
 .adm-link-card+.adm-pic{margin-bottom:1.1rem}
+
+/* Restore a backup */
+.adm-restore{max-width:520px}
+.adm-restore-body{display:grid;gap:.9rem;padding:1.2rem 1.4rem 1.4rem;line-height:1.55}
+.adm-restore-body>*{margin:0;min-width:0}
+.adm-restore-body>.btn{justify-self:start}
+.adm-restore-body .adm-msg:empty{display:none}
+.adm-restore-actions{display:flex;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}

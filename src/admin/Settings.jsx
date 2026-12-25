@@ -3,6 +3,7 @@ import { FONT_STYLES, THEMES, applyTheme, loadFonts } from '../brand.js';
 import { PARTS, PHOTOS } from '../content.js';
 import { Announce, Colours, ContactDetails, LinkPreview, NameLogo, Parts, Photos, Words } from './SettingsLook.jsx';
 import { Alerts, Delivery, TakingOrders } from './SettingsOrders.jsx';
+import Backup from './Backup.jsx';
 import Staff from './Staff.jsx';
 
 function Security({ call }) {
@@ -17,19 +18,6 @@ function Security({ call }) {
       <p className="field-hint adm-fieldset-note">Lost your phone, or signed in on someone else's computer? This signs you and your staff out everywhere. You can sign straight back in here.</p>
       <button type="button" className="btn btn-ghost adm-sm adm-danger-btn" onClick={signOutEverywhere}>Sign out on all devices</button>
       <p className="adm-error" role="alert">{msg}</p>
-    </>
-  );
-}
-
-function Backup() {
-  return (
-    <>
-      <p className="field-hint adm-fieldset-note">Save a copy now and then, for example once a month. These files have customers' names and phone numbers, so keep them private.</p>
-      <div className="adm-backup"><div><b>Everything</b><small>Orders, menu, photos and settings. Keep it safe: it can bring your shop back if something goes wrong.</small></div>
-        <a className="btn btn-primary adm-sm" href="/api/admin/backup/full" download>Save a full backup</a></div>
-      <div className="adm-backup"><div><b>Orders for Excel</b><small>A list of all orders that opens in Excel or Google Sheets.</small></div>
-        <a className="btn btn-ghost adm-sm" href="/api/admin/backup/orders" download>Save orders</a></div>
-      <p className="field-hint">Staff logins, passwords and phone notifications aren't included.</p>
     </>
   );
 }
@@ -54,7 +42,7 @@ const GROUPS = [
   ]],
   ['People and safety', [
     { id: 'staff', title: 'Staff logins', Page: Staff, now: () => 'Helpers who only see orders', ownSave: true },
-    { id: 'backup', title: 'Backup', Page: Backup, now: () => 'Save a copy of your shop', ownSave: true },
+    { id: 'backup', title: 'Backup', Page: Backup, now: () => 'Save or bring back your shop', ownSave: true },
     { id: 'security', title: 'Security', Page: Security, now: () => 'Sign out everywhere', ownSave: true },
   ]],
 ];

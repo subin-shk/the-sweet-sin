@@ -174,7 +174,9 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 
 **Settings → Backup** saves everything (orders, menu, photos, settings) to one file, or the orders for Excel. Passwords, staff logins and phones are left out.
 
-To restore, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
+**Settings → Backup → Restore from a backup** puts one back (owner only, up to 60 MB). It checks the file, saves a copy of the current shop to the owner's downloads, then replaces the orders, menu, photos and settings all at once. Staff logins and phones stay as they are.
+
+To restore into a different database, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
 
 Other copies: Turso's dashboard shows your plan's restore options. With a local database, stop the server and copy the whole `DATA_DIR` folder.
 

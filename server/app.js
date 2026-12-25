@@ -12,12 +12,12 @@ import { createPush } from './push.js';
 import { themeVars } from '../src/brand.js';
 import { createJobs } from './jobs.js';
 import { headStart, shareTags } from './share.js';
-import { fullBackup, ordersCsv } from './backup.js';
+import { BackupError, fullBackup, ordersCsv, restoreBackup } from './backup.js';
 import { dateProblem, deliveryFee } from '../src/ordering.js';
 import { dailyLimit, emailList, noticeDays, parse, publicSettings, readSections, readSettings, sectionsOf, str } from './settings.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
-export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
+import { ORDER_STATUSES, UPLOAD_NAME } from './rules.js';
 const MAX_STAFF = 10;
 const MESSAGE_MAX = 60;
 
@@ -26,8 +26,8 @@ const shopDate = (offsetDays = 0) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date(Date.now() + offsetDays * 86400000));
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
-const UPLOAD_NAME = /^[0-9a-f]{24}\.(jpg|png|webp)$/;
 const MAX_UPLOAD_MB = 5;
+const MAX_BACKUP_MB = 60;
 
 /**
  * Builds the Express app. Kept separate from index.js so tests can start it on
@@ -358,6 +358,30 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       await pipeline(Readable.from(fullBackup(db)), res);
       await saveSettings({ last_backup: shopDate() }); // so the owner is only reminded when it's been a while
     } catch (e) { console.error('[backup]', e.message); }
+  });
+
+  // Replaces the whole shop with a backup. One at a time, and the word is typed by the owner.
+  const backupFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BACKUP_MB * 1024 * 1024, files: 1 } }).single('backup');
+  let restoring = false;
+  admin.post('/restore', (req, res, next) => {
+    if (restoring) return res.status(409).json({ error: 'A backup is already being restored. Wait a minute.' });
+    restoring = true;
+    backupFile(req, res, async (err) => {
+      try {
+        if (err) return res.status(413).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `That file is over ${MAX_BACKUP_MB} MB. Ask the person who set up your website to restore it.` : 'Upload failed. Nothing was changed.' });
+        if (req.body?.confirm !== 'RESTORE') return res.status(422).json({ error: 'Type RESTORE to confirm.' });
+        let file = null;
+        try { file = JSON.parse(req.file.buffer.toString('utf8')); } catch { /* reported by restoreBackup */ }
+        const done = await restoreBackup(db, file, { replace: true });
+        look = await getSettings();
+        imageCache.clear();
+        console.log(`[restore] ${done.products} items, ${done.orders} orders, ${done.photos} photos`);
+        res.json(done);
+      } catch (e) {
+        if (e instanceof BackupError) res.status(422).json({ error: e.message });
+        else next(e);
+      } finally { restoring = false; }
+    });
   });
 
   /* products */
