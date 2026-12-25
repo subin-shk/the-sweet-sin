@@ -50,7 +50,7 @@ const GROUPS = [
   ['Orders', [
     { id: 'orders', title: 'Open days and limits', Page: TakingOrders, now: (s) => (s.ordering_open ? 'Open for orders' : 'Orders are paused'), fields: ['closed_days', 'closed_dates', 'daily_limit'] },
     { id: 'delivery', title: 'Delivery and prices', Page: Delivery, now: (s) => DELIVERY[s.delivery_mode] || `${s.currency} ${s.delivery_fee}`, fields: ['delivery_fee', 'delivery_areas'] },
-    { id: 'alerts', title: 'Order alerts', Page: Alerts, now: () => 'Phone and email', fields: ['notify_email'] },
+    { id: 'alerts', title: 'Order alerts', Page: Alerts, now: () => 'Phone and email', fields: ['notify_email', 'morning_summary'] },
   ]],
   ['People and safety', [
     { id: 'staff', title: 'Staff logins', Page: Staff, now: () => 'Helpers who only see orders', ownSave: true },

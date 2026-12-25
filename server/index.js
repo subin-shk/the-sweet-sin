@@ -25,9 +25,9 @@ if (isProd && (adminPassword.length < 12 || sessionSecret.length < 32)) {
   process.exit(1);
 }
 
-let app;
+let app, jobs;
 try {
-  ({ app } = await createApp({
+  ({ app, jobs } = await createApp({
     dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
     databaseUrl: process.env.DATABASE_URL || undefined,
     databaseToken: process.env.DATABASE_AUTH_TOKEN || undefined,
@@ -37,6 +37,7 @@ try {
     secureCookies: isProd,
     mailer: createMailer(),
     siteUrl: process.env.SITE_URL || '',
+    awakeUrl: process.env.RENDER_EXTERNAL_URL || process.env.SITE_URL || '', // Render sets the first one itself
     trustProxy: process.env.TRUST_PROXY === undefined ? 1 : Number(process.env.TRUST_PROXY),
   }));
 } catch (err) {
@@ -49,5 +50,6 @@ const port = Number(process.env.PORT) || 3001;
 const server = app.listen(port, () => console.log(`The Sweet Sin API listening on http://localhost:${port}`
   + (process.env.DATABASE_URL ? ' (hosted database)' : ' (local database file)')));
 // Hosting proxies reuse idle connections; outlast them so a reused one is never already closed (random 502s).
+if (isProd) jobs.start(); // not in development, so testing never messages the owner
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;

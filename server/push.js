@@ -29,10 +29,11 @@ export async function createPush(db, { send = webpush.sendNotification } = {}) {
     async unsubscribe(endpoint) { await db.run('DELETE FROM push_subs WHERE endpoint = ?', [endpoint]); },
     async clearRole(role) { await db.run('DELETE FROM push_subs WHERE role = ?', [role]); },
     async clear() { await db.run('DELETE FROM push_subs'); },
-    /** Sends to every phone (or just one); forgets phones that have turned notifications off. */
-    async notify(message, onlyEndpoint) {
-      const subs = onlyEndpoint
-        ? await db.all('SELECT * FROM push_subs WHERE endpoint = ?', [onlyEndpoint])
+    /** Sends to every phone (or just one, or only the owner's or staff's); forgets phones that have turned notifications off. */
+    async notify(message, { endpoint, role } = {}) {
+      const subs = endpoint
+        ? await db.all('SELECT * FROM push_subs WHERE endpoint = ?', [endpoint])
+        : role ? await db.all('SELECT * FROM push_subs WHERE role = ?', [role])
         : await db.all('SELECT * FROM push_subs');
       const results = await Promise.all(subs.map(async (s) => {
         try {

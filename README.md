@@ -104,9 +104,15 @@ The shop adds the starting menu the first time it runs.
 
 With **Settings → Auto-Deploy** set to **On Commit**, Render publishes every push. If a push doesn't appear, use **Manual Deploy → Deploy latest commit**.
 
-### Keep it awake
+### Scheduled tasks
 
-Free Render servers sleep after 15 minutes without visitors, and the next visitor waits up to a minute. To avoid that, use a free monitor such as [cron-job.org](https://cron-job.org) to visit `https://<your-address>/api/health` every 10 minutes.
+The live server runs these by itself (`server/jobs.js`). There is nothing to set up.
+
+- **Keep awake:** free Render servers sleep after 15 minutes without visitors, so the server visits its own address every 5 minutes. One always-on service uses about 744 of Render's 750 free hours a month, so a second free service on the same account would run out.
+- **Morning summary:** at 7:00 Nepal time, a notification and email with the orders for today and tomorrow. The owner can turn it off in **Settings → Order alerts**.
+- **Backup reminder:** added to the owner's Monday summary when the last full backup is over 30 days old.
+
+If the server does go to sleep, it can't wake itself; the next visitor wakes it. For extra safety, have a free monitor such as [cron-job.org](https://cron-job.org) visit `https://<your-address>/api/health` every 10 minutes.
 
 ### Use your own domain
 
@@ -170,6 +176,8 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 
 To restore, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty database and run `npm run restore -- shop-backup.json`. It refuses a database that already has orders.
 
+Other copies: Turso's dashboard shows your plan's restore options. With a local database, stop the server and copy the whole `DATA_DIR` folder.
+
 ## Security
 
 - **Lost a phone?** Use **Settings → Security → Sign out on all devices**. This also stops notifications on every phone. Changing `ADMIN_PASSWORD` signs everyone out too.
@@ -179,11 +187,6 @@ To restore, point `DATABASE_URL` and `DATABASE_AUTH_TOKEN` at a new, empty datab
 - **Set `TRUST_PROXY` correctly.** The limits on sign-in attempts and orders rely on it to tell visitors apart.
 
 The server also blocks writes to the API from other websites, checks that uploads are real images, and sends a strict Content-Security-Policy.
-
-## Backups
-
-- **Turso:** check your plan's restore options in the Turso dashboard.
-- **Local file:** stop the server, then copy the whole `DATA_DIR` folder.
 
 ## Project layout
 

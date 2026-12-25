@@ -94,7 +94,7 @@ export function Delivery({ f, set, put }) {
   );
 }
 
-export function Alerts({ f, saved, set, call }) {
+export function Alerts({ f, saved, set, put, call }) {
   const [test, setTest] = useState(null); // { ok, text }
   const [testing, setTesting] = useState(false);
   async function sendTest() {
@@ -124,6 +124,8 @@ export function Alerts({ f, saved, set, call }) {
             : test && <p className={`adm-msg ${test.ok ? 'adm-ok' : 'adm-bad'}`} role="status">{test.text}</p>}
         </div>
       )}
+      <Toggle on={f.morning_summary} onChange={(on) => put('morning_summary', on)} title="Morning summary"
+        about="At 7 in the morning, see how much to make today and tomorrow, and how many orders still need a call. Comes as a phone notification, and by email if you added one above. Quiet days send nothing." />
     </>
   );
 }

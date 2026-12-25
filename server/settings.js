@@ -8,6 +8,7 @@ const PLAIN = ['shop_name', 'shop_tagline', 'shop_font', 'shop_theme', 'shop_col
 export const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const parse = (json, fallback) => { try { return JSON.parse(json) ?? fallback; } catch { return fallback; } };
 export const noticeDays = (v) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(Math.max(n, 0), 30) : 2; };
+export const shopName = (s) => s.shop_name || 'The Sweet Sin';
 export const emailList = (v) => str(v, 300).split(/[,;\s]+/).filter(Boolean);
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export const sectionsOf = (s) => parse(s.menu_sections, DEFAULT_SECTIONS);
@@ -71,6 +72,7 @@ export function readSettings(b, old, today) {
     if (to >= today) holidays.push({ from, to, note: str(h.note, 40) });
   }
   v.closed_dates = JSON.stringify(holidays.sort((a, c) => a.from.localeCompare(c.from)));
+  if (has('morning_summary')) v.morning_summary = b.morning_summary ? '1' : '0';
   if (has('daily_limit')) {
     const n = b.daily_limit === '' || b.daily_limit === null ? 0 : Number(b.daily_limit);
     if (!Number.isInteger(n) || n < 0 || n > 999) return fail('The most orders in a day must be a whole number, or empty for no limit.', 'daily_limit');

@@ -10,6 +10,7 @@ import { checkPassword, createAuth, hashPassword, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
 import { themeVars } from '../src/brand.js';
+import { createJobs } from './jobs.js';
 import { headStart, shareTags } from './share.js';
 import { fullBackup, ordersCsv } from './backup.js';
 import { dateProblem, deliveryFee } from '../src/ordering.js';
@@ -34,7 +35,7 @@ const MAX_UPLOAD_MB = 5;
  * database (Turso); without them a local file in dataDir is used.
  */
 export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, adminPassword, sessionSecret, secureCookies = false, mailer = { configured: false }, siteUrl = '', ordersPerTenMinutes = 8,
-  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000], trustProxy = 1, pushSend } = {}) {
+  alertRetryDelays = [60_000, 5 * 60_000, 15 * 60_000], trustProxy = 1, pushSend, awakeUrl = siteUrl } = {}) {
   const db = await openDb({ dataDir, url: databaseUrl, authToken: databaseToken });
   const push = await createPush(db, pushSend ? { send: pushSend } : {});
   // "Sign out on all devices" counter. Kept in memory for speed (there is one server)
@@ -78,7 +79,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   // Admin also sees where alerts go, the daily limit, and whether the server can send email at all.
   const adminSettings = async () => {
     const s = await getSettings();
-    return { ...await shopSettings(s), notify_email: s.notify_email ?? '', daily_limit: dailyLimit(s) || '',
+    return { ...await shopSettings(s), notify_email: s.notify_email ?? '', daily_limit: dailyLimit(s) || '', morning_summary: s.morning_summary !== '0',
       email_configured: !!mailer.configured, email_accounts: mailer.accounts || [] };
   };
   const adminUrl = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin#orders` : '';
@@ -353,7 +354,10 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   admin.get('/backup/full', async (req, res) => {
     download(res, 'application/json; charset=utf-8', `shop-backup-${shopDate()}.json`);
     // If it fails half way the connection is cut, so the browser reports a failed download, not a finished one.
-    await pipeline(Readable.from(fullBackup(db)), res).catch((e) => console.error('[backup]', e.message));
+    try {
+      await pipeline(Readable.from(fullBackup(db)), res);
+      await saveSettings({ last_backup: shopDate() }); // so the owner is only reminded when it's been a while
+    } catch (e) { console.error('[backup]', e.message); }
   });
 
   /* products */
@@ -488,7 +492,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   admin.post('/push/test', async (req, res) => {
     const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : undefined;
     const s = await getSettings();
-    const r = await push.notify({ title: `Test from ${s.shop_name || 'your shop'}`, body: 'Notifications are working. New orders will show up like this.', url: '/admin#orders', tag: 'test' }, endpoint);
+    const r = await push.notify({ title: `Test from ${s.shop_name || 'your shop'}`, body: 'Notifications are working. New orders will show up like this.', url: '/admin#orders', tag: 'test' }, { endpoint });
     if (!r.sent) return res.status(502).json({ error: "The notification couldn't be delivered. Turn notifications off and on again on this phone." });
     res.json(r);
   });
@@ -585,5 +589,5 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     res.status(err.status === 400 ? 400 : 500).json({ error: err.status === 400 ? 'Bad request.' : 'Something went wrong on our side.' });
   });
 
-  return { app, db };
+  return { app, db, jobs: createJobs({ db, push, mailer, getSettings, emailList, adminUrl, awakeUrl }) };
 }
