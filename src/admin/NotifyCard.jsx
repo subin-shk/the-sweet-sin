@@ -1,19 +1,10 @@
-import { useEffect, useState } from 'react';
+import { IosSteps, useInstallPrompt } from './GetApp.jsx';
 import { isInstalled, usePush } from './push.js';
 
 /** "Get a notification for every new order": set-up steps for this phone. */
 export default function NotifyCard({ call, compact = false, onDismiss }) {
   const p = usePush(call);
-  const [canInstall, setCanInstall] = useState(() => !!window.__installPrompt);
-  useEffect(() => {
-    const on = () => setCanInstall(true);
-    addEventListener('installable', on);
-    return () => removeEventListener('installable', on);
-  }, []);
-  const install = async () => {
-    const e = window.__installPrompt; if (!e) return;
-    e.prompt(); await e.userChoice.catch(() => {}); window.__installPrompt = null; setCanInstall(false);
-  };
+  const prompt = useInstallPrompt();
 
   if (p.status === 'checking' || (compact && p.status === 'on')) return null;
 
@@ -29,16 +20,11 @@ export default function NotifyCard({ call, compact = false, onDismiss }) {
         {compact && onDismiss && <button type="button" className="adm-icon adm-notify-x" onClick={onDismiss} aria-label="Hide this">✕</button>}
       </div>
 
-      {p.status === 'needs-install' && (
+      {p.status === 'needs-install' && !compact && <p>First get the app with the iPhone button above. Then open it and turn on notifications there.</p>}
+      {p.status === 'needs-install' && compact && (
         <>
           <p>On iPhone, notifications work once this page is an app on your Home Screen. It takes 30 seconds:</p>
-          <ol className="adm-steps">
-            <li>In <b>Safari</b>, tap the <b>Share</b> button <ShareIcon /> at the bottom of the screen.</li>
-            <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-            <li>Open the new <b>Orders</b> app on your Home Screen and sign in.</li>
-            <li>Tap <b>Turn on notifications</b> there, then <b>Allow</b>.</li>
-          </ol>
-          <p className="adm-muted">Needs iOS 16.4 or newer, and Safari (not Chrome).</p>
+          <IosSteps />
         </>
       )}
 
@@ -60,7 +46,7 @@ export default function NotifyCard({ call, compact = false, onDismiss }) {
           <button type="button" className="btn btn-primary adm-sm" onClick={p.turnOn} disabled={p.busy}>
             {p.busy ? 'Turning on…' : 'Turn on notifications'}
           </button>
-          {canInstall && !isInstalled() && <button type="button" className="btn btn-ghost adm-sm" onClick={install}>Install as an app</button>}
+          {compact && prompt.ready && !isInstalled() && <button type="button" className="btn btn-ghost adm-sm" onClick={prompt.install}>Install as an app</button>}
         </div>
       )}
 
@@ -80,11 +66,5 @@ const BellIcon = () => (
   <svg className="adm-notify-icon" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
     <path d="M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-);
-const ShareIcon = () => (
-  <svg className="adm-inline-icon" viewBox="0 0 24 24" aria-label="(square with an arrow pointing up)">
-    <path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 10H17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );

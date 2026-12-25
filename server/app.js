@@ -7,13 +7,13 @@ import { openDb } from './db.js';
 import { createAuth, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
-import { FONT_STYLES } from '../src/brand.js';
+import { DEFAULT_BRAND, FONT_STYLES, isColor, isTheme, themeVars } from '../src/brand.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'];
 const SECTIONS = ['cookies', 'boxes', 'cakes'];
 const MESSAGE_MAX = 60;
-const PUBLIC_SETTINGS = ['shop_name', 'shop_tagline', 'shop_font', 'currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
+const PUBLIC_SETTINGS = ['shop_name', 'shop_tagline', 'shop_font', 'shop_theme', 'shop_color', 'currency', 'instagram', 'whatsapp', 'email', 'ordering_open', 'closed_message', 'delivery_note', 'min_notice_days'];
 
 // Dates are the shop's dates (Nepal), whatever timezone the server runs in.
 const shopDate = (offsetDays = 0) =>
@@ -59,6 +59,8 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
 
   /* ---------------- helpers ---------------- */
   const getSettings = async () => Object.fromEntries((await db.all('SELECT key, value FROM settings')).map((r) => [r.key, r.value]));
+  // The shop's colours, kept in memory so sending the page never waits for the database.
+  let look = await getSettings();
   const publicSettings = async (s) => {
     s ??= await getSettings();
     const out = Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k] ?? '']));
@@ -378,6 +380,8 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       shop_name: str(b.shop_name, 30),
       shop_tagline: str(b.shop_tagline, 30),
       shop_font: FONT_STYLES.some((f) => f.id === b.shop_font) ? b.shop_font : 'classic',
+      shop_theme: isTheme(b.shop_theme) ? b.shop_theme : DEFAULT_BRAND.shop_theme,
+      shop_color: isColor(b.shop_color) ? b.shop_color : DEFAULT_BRAND.shop_color,
       currency: str(b.currency, 8),
       instagram: str(b.instagram, 60).replace(/^@/, ''),
       whatsapp: str(b.whatsapp, 20).replace(/[^\d]/g, ''),
@@ -393,6 +397,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
     if (badAlert) return res.status(422).json({ error: `"${badAlert}" doesn't look like an email address.`, fields: { notify_email: 'Check this address.' } });
     if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return res.status(422).json({ error: 'That email looks incomplete.', fields: { email: 'Check the email.' } });
     await db.batch(Object.entries(next).map(([k, v]) => ['INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [k, v]]));
+    look = next;
     res.json(await adminSettings());
   });
 
@@ -441,8 +446,16 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       // The notification script must update as soon as a new version is deployed.
       setHeaders: (res, file) => { if (file.endsWith('admin-sw.js')) res.set('Cache-Control', 'no-cache'); },
     }));
-    const indexHtml = path.join(distDir, 'index.html');
-    app.get('/{*path}', (req, res) => res.sendFile(indexHtml));
+    const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    // The page says which colours the shop uses, so it doesn't flash the default ones first.
+    // Checked again here because these values go straight into the HTML.
+    app.get('/{*path}', (req, res) => {
+      const theme = isTheme(look.shop_theme) ? look.shop_theme : DEFAULT_BRAND.shop_theme;
+      const color = isColor(look.shop_color) ? look.shop_color : DEFAULT_BRAND.shop_color;
+      res.set('Cache-Control', 'no-cache').type('html').send(indexHtml
+        .replace('<html lang="en"', `<html lang="en" data-theme="${theme}" data-color="${color}"`)
+        .replace(/(<meta name="theme-color" content=")[^"]*/, `$1${themeVars(theme, color)['--cream']}`));
+    });
   }
 
   app.use((err, req, res, next) => {

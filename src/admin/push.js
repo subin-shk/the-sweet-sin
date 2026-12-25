@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /** Phone notifications in the admin app: what this device can do, and turning them on/off. */
-const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isAndroid = () => /Android/.test(navigator.userAgent);
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import '../styles/site.css';
 import '../styles/admin.css';
 import { api } from '../api.js';
+import { GetAppLink } from './GetApp.jsx';
 import Orders from './Orders.jsx';
 import Products from './Products.jsx';
 import Settings from './Settings.jsx';
@@ -79,12 +80,14 @@ function Dashboard({ onSignOut, brand, onBrand }) {
             ))}
           </nav>
           <div className="adm-top-actions">
+            <GetAppLink className="on-wide" />
             <a href="/" target="_blank" rel="noopener" className="adm-link">View shop ↗</a>
             <button type="button" className="adm-link" onClick={signOut}>Sign out</button>
           </div>
         </div>
       </header>
       <main className="adm-main">
+        <GetAppLink className="on-phone" />
         {tab === 'orders' && <Orders call={guard(api)} onNewCount={setNewCount} />}
         {tab === 'menu' && <Products call={guard(api)} />}
         {tab === 'settings' && <Settings call={guard(api)} onBrand={onBrand} />}

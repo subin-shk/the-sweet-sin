@@ -23,7 +23,7 @@
   transition:border-color .25s, box-shadow .25s;
 }
 .field textarea{resize:vertical;min-height:64px;line-height:1.5}
-.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(var(--burgundy-rgb),.12)}
 .field.has-error input,.field.has-error textarea{border-color:#A2302F}
 .field-error{font-size:.8rem;color:#A2302F}
 .field-hint{font-size:.8rem;color:var(--muted);line-height:1.5}
@@ -67,7 +67,7 @@
   width:100%;font:inherit;font-size:.92rem;color:var(--cocoa);background:var(--cream);
   border:1px solid var(--line-strong);border-radius:var(--radius);padding:.5rem .7rem;min-height:42px;
 }
-.li-message input:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(107,31,46,.12)}
+.li-message input:focus{outline:none;border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(var(--burgundy-rgb),.12)}
 .li-message small{font-size:.74rem;color:var(--muted)}
 .confirm-items .li-note{display:block;font-size:.82rem;color:var(--cocoa-2);font-style:italic}
 .li-message .optional{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:.3rem}

@@ -1,9 +1,10 @@
+import { GetApp } from './GetApp.jsx';
 import NotifyCard from './NotifyCard.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import Wordmark from '../Wordmark.jsx';
-import { FONT_STYLES, bodyFont, fontStyle, headingFont, loadFonts } from '../brand.js';
+import { CUSTOM_THEME, FONT_STYLES, THEMES, bodyFont, fontStyle, headingFont, loadFonts, themeVars } from '../brand.js';
 
-const SAVED_KEYS = ['shop_name', 'shop_tagline', 'shop_font', 'ordering_open', 'closed_message', 'delivery_note', 'currency',
+const SAVED_KEYS = ['shop_name', 'shop_tagline', 'shop_font', 'shop_theme', 'shop_color', 'ordering_open', 'closed_message', 'delivery_note', 'currency',
   'min_notice_days', 'notify_email', 'instagram', 'whatsapp', 'email'];
 
 export default function Settings({ call, onBrand }) {
@@ -60,16 +61,37 @@ export default function Settings({ call, onBrand }) {
 
         <fieldset>
           <legend>Your shop</legend>
-          <div className="adm-brand-preview" style={{ '--serif': headingFont(font), '--sans': bodyFont(font) }}>
+          <div className="adm-brand-preview" style={{ ...themeVars(f.shop_theme, f.shop_color), '--serif': headingFont(font), '--sans': bodyFont(font) }}>
             <span className="adm-preview-label">Preview</span>
             <Wordmark name={f.shop_name || ' '} tagline={f.shop_tagline} />
             <p className="adm-preview-h">Baked soft. Loved <em>deeply.</em></p>
             <p className="adm-preview-p">Thick, tender cookies with golden edges and soft centres.</p>
+            <span className="adm-preview-btn" aria-hidden="true">Order now</span>
           </div>
           <label className="field"><span>Shop name</span>
             <input value={f.shop_name} onChange={set('shop_name')} maxLength={30} required /></label>
           <label className="field"><span>Small line under the name <span className="optional">optional</span></span>
             <input value={f.shop_tagline} onChange={set('shop_tagline')} maxLength={30} placeholder="e.g. Patisserie" /></label>
+          <div className="field">
+            <span id="theme-label">Colours</span>
+            <div className="adm-fonts" role="radiogroup" aria-labelledby="theme-label">
+              {[...THEMES, { id: CUSTOM_THEME, label: 'Your own colour' }].map((t) => (
+                <label key={t.id} className={`adm-font ${f.shop_theme === t.id ? 'on' : ''}`}>
+                  <input type="radio" name="shop_theme" value={t.id} checked={f.shop_theme === t.id} onChange={set('shop_theme')} />
+                  <span className="adm-swatches" style={themeVars(t.id, f.shop_color)} aria-hidden="true"><i /><i /><i /><i /></span>
+                  <span className="adm-font-p">{t.label}</span>
+                </label>
+              ))}
+            </div>
+            {f.shop_theme === CUSTOM_THEME && (
+              <label className="adm-color">
+                <input type="color" value={f.shop_color} onChange={set('shop_color')} />
+                <span><b>Tap to choose your main colour</b>
+                  <small>The rest is matched to it. Light colours are darkened so your text stays easy to read.</small></span>
+              </label>
+            )}
+            <span className="field-hint">Changes the colours on the whole shop. This admin page stays the same.</span>
+          </div>
           <div className="field">
             <span id="font-label">Fonts</span>
             <div className="adm-fonts" role="radiogroup" aria-labelledby="font-label">
@@ -109,6 +131,7 @@ export default function Settings({ call, onBrand }) {
 
         <fieldset>
           <legend>Order alerts</legend>
+          <GetApp />
           <NotifyCard call={call} />
           {!f.email_configured ? (
             <p className="adm-callout">Order emails aren't switched on yet. Ask the person who set up your website to turn them on.

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '../styles/site.css';
 import '../styles/checkout.css';
-import { DEFAULT_BRAND, applyFonts } from '../brand.js';
+import { DEFAULT_BRAND, applyFonts, applyTheme } from '../brand.js';
 import { api } from '../api.js';
 import { useReveal } from './effects.js';
 import { Header, Hero, Band, Texture, Story, OrderSection, Contact, Footer } from './Sections.jsx';
@@ -9,9 +9,11 @@ import Menu from './Menu.jsx';
 import Basket from './Basket.jsx';
 
 const BOX_KEY = 'tss-box';
-// The last name, tagline and fonts seen, so a renamed shop doesn't flash its old look while loading.
+// The last name, tagline, fonts and colours seen, so a renamed shop doesn't flash its old look while loading.
 const savedBrand = () => { try { return JSON.parse(localStorage.getItem('tss-brand')) || {}; } catch { return {}; } };
-const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, ...savedBrand(), currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
+// The server writes the current colours on <html>, so even a first visit starts in the right ones.
+const pageTheme = () => { const { theme, color } = document.documentElement.dataset; return theme ? { shop_theme: theme, shop_color: color } : {}; };
+const DEFAULT_SETTINGS = { ...DEFAULT_BRAND, ...savedBrand(), ...pageTheme(), currency: 'NPR', instagram: '', whatsapp: '', email: '', ordering_open: true, closed_message: '', delivery_note: '', min_notice_days: 2 };
 
 // The box maps a line key (item id, plus size if it has one) to { id, size, qty, message }.
 const lineKey = (id, size) => (size ? `${id}|${size}` : id);
@@ -39,8 +41,8 @@ export default function Site() {
     api('/api/menu')
       .then((data) => {
         setMenu(data); setStatus('ready');
-        const { shop_name, shop_tagline, shop_font } = data.settings;
-        try { localStorage.setItem('tss-brand', JSON.stringify({ shop_name, shop_tagline, shop_font })); } catch {}
+        const { shop_name, shop_tagline, shop_font, shop_theme, shop_color } = data.settings;
+        try { localStorage.setItem('tss-brand', JSON.stringify({ shop_name, shop_tagline, shop_font, shop_theme, shop_color })); } catch {}
       })
       .catch(() => setStatus('error'));
   }, []);
@@ -67,6 +69,8 @@ export default function Site() {
     document.title = document.title.replace(/^[^—]*—/, `${brand.name} —`);
   }, [brand.name]);
   useEffect(() => { applyFonts(menu.settings.shop_font); }, [menu.settings.shop_font]);
+  const { shop_theme, shop_color } = menu.settings;
+  useLayoutEffect(() => { applyTheme(shop_theme, shop_color); }, [shop_theme, shop_color]);
 
   useEffect(() => {
     if (status !== 'ready') return;

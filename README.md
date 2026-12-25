@@ -22,7 +22,7 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 
 - **Orders:** move each order through *New → Confirmed → Ready → Completed*, or cancel it. Call or WhatsApp the customer, set the final total, and keep private notes.
 - **Menu items:** add, edit, reorder, hide or delete items. Upload photos, set prices and sizes, and mark things sold out.
-- **Settings:** change the shop name, fonts, contact details, currency, delivery note and how many days ahead customers must order. You can also pause ordering and set up order alerts.
+- **Settings:** change the shop name, colours, fonts, contact details, currency, delivery note and how many days ahead customers must order. You can also pause ordering and set up order alerts.
 
 **Built with** React and Vite, Express 5, and SQLite (a local file in development, hosted on Turso when live).
 
@@ -128,6 +128,8 @@ Every order is saved in admin, even if an alert fails. Set up alerts in **Settin
 ### Phone notifications
 
 Turn these on separately on each device. The server needs no extra setup.
+
+Tap **Get the app** near the top of `/admin` (also in Settings → Order alerts) for an iPhone and an Android button. Android can install straight from the button; iPhone shows these steps, because Apple only allows adding it by hand.
 
 - **iPhone** (iOS 16.4 or newer): open `/admin` in Safari and tap **Share → Add to Home Screen**. Open the new **Orders** app, sign in, and tap **Turn on notifications**.
 - **Android or computer:** open `/admin` in a browser that supports notifications, such as Chrome, and press **Turn on notifications**.

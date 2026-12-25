@@ -74,6 +74,8 @@ export const DEFAULT_SETTINGS = {
   shop_name: 'The Sweet Sin',
   shop_tagline: 'Patisserie',     // the small line under the name
   shop_font: 'classic',           // a font pair from src/brand.js
+  shop_theme: 'burgundy',         // a colour theme from src/brand.js, or 'custom'
+  shop_color: '#6B1F2E',          // the main colour when the theme is 'custom'
   currency: 'NPR',
   instagram: '',
   whatsapp: '',
