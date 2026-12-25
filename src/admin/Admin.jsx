@@ -10,13 +10,14 @@ import Settings from './Settings.jsx';
 import Wordmark from '../Wordmark.jsx';
 
 const TABS = [['orders', 'Orders'], ['menu', 'Menu items'], ['settings', 'Settings']];
+const STAFF_TABS = [['orders', 'Orders']]; // the server enforces this too
 
 export default function Admin() {
-  const [authed, setAuthed] = useState(null);
+  const [role, setRole] = useState(undefined); // undefined = checking, null = signed out, 'owner' or 'staff'
   const [brand, setBrand] = useState({ name: 'The Sweet Sin', tagline: 'Patisserie' });
   useLayoutEffect(() => { const t = pageTheme(); applyTheme(t.shop_theme, t.shop_color); }, []);
   useEffect(() => {
-    api('/api/admin/session').then((r) => setAuthed(r.authed)).catch(() => setAuthed(false));
+    api('/api/admin/session').then((r) => setRole(r.role)).catch(() => setRole(null));
     api('/api/menu').then(({ settings: s }) => {
       setBrand({ name: s.shop_name || 'The Sweet Sin', tagline: s.shop_tagline ?? '' });
       applyTheme(s.shop_theme, s.shop_color);
@@ -24,10 +25,10 @@ export default function Admin() {
   }, []);
   useEffect(() => { document.title = `Admin — ${brand.name}`; }, [brand.name]);
 
-  if (authed === null) return null;
-  return authed
-    ? <Dashboard onSignOut={() => setAuthed(false)} brand={brand} onBrand={setBrand} />
-    : <Login onIn={() => setAuthed(true)} brand={brand} />;
+  if (role === undefined) return null;
+  return role
+    ? <Dashboard role={role} onSignOut={() => setRole(null)} brand={brand} onBrand={setBrand} />
+    : <Login onIn={setRole} brand={brand} />;
 }
 
 function Login({ onIn, brand }) {
@@ -36,7 +37,7 @@ function Login({ onIn, brand }) {
   const [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await api('/api/admin/login', { method: 'POST', body: { password: pw } }); onIn(); }
+    try { onIn((await api('/api/admin/login', { method: 'POST', body: { password: pw } })).role); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
   return (
@@ -55,8 +56,9 @@ function Login({ onIn, brand }) {
   );
 }
 
-function Dashboard({ onSignOut, brand, onBrand }) {
-  const [tab, setTab] = useState(() => (TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'orders'));
+function Dashboard({ role, onSignOut, brand, onBrand }) {
+  const tabs = role === 'owner' ? TABS : STAFF_TABS;
+  const [tab, setTab] = useState(() => (tabs.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'orders'));
   const [newCount, setNewCount] = useState(0);
 
   useEffect(() => { history.replaceState(null, '', `#${tab}`); }, [tab]);
@@ -76,9 +78,9 @@ function Dashboard({ onSignOut, brand, onBrand }) {
     <div className="adm">
       <header className="adm-top">
         <div className="adm-top-inner">
-          <Wordmark as="a" href="/" title="View the shop" name={brand.name} tagline="Admin" />
+          <Wordmark as="a" href="/" title="View the shop" name={brand.name} tagline={role === 'owner' ? 'Admin' : 'Staff'} />
           <nav className="adm-tabs" aria-label="Admin sections">
-            {TABS.map(([k, label]) => (
+            {tabs.map(([k, label]) => (
               <button key={k} type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
                 {label}{k === 'orders' && newCount > 0 && <span className="adm-pill">{newCount}</span>}
               </button>

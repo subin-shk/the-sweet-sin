@@ -29,11 +29,8 @@ export default function Orders({ call, onNewCount }) {
 
   const load = useCallback(async () => {
     try {
-      const [o, s] = await Promise.all([
-        call(`/api/admin/orders${filter === 'all' ? '' : `?status=${filter}`}`),
-        call('/api/admin/settings'),
-      ]);
-      setData(o); setCurrency(s.currency); setState('ready');
+      const o = await call(`/api/admin/orders${filter === 'all' ? '' : `?status=${filter}`}`);
+      setData(o); setCurrency(o.currency); setState('ready');
       onNewCount(o.counts.new || 0);
     } catch { setState('error'); }
   }, [filter]);

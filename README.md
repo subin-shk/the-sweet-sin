@@ -18,7 +18,7 @@ An online bakery shop with ordering, plus an admin dashboard to run it from a ph
 
 **Shop (`/`).** Customers browse the menu, fill a basket and check out with their name, phone, pickup or delivery, and a date. There is no online payment: you call to confirm, and they pay on pickup or delivery.
 
-**Admin (`/admin`).** One password opens three tabs:
+**Admin (`/admin`).** Your password opens three tabs. You can also set a staff password (**Settings → Staff login**) that opens only Orders:
 
 - **Orders:** move each order through *New → Confirmed → Ready → Completed*, or cancel it. Call or WhatsApp the customer, set the final total, and keep private notes.
 - **Menu items:** add, edit, reorder, hide or delete items. Upload photos, set prices and sizes, and mark things sold out.
@@ -164,6 +164,7 @@ Set these in `.env` locally, or on the **Environment** tab in Render. `.env.exam
 ## Security
 
 - **Lost a phone?** Use **Settings → Security → Sign out on all devices**. This also stops notifications on every phone. Changing `ADMIN_PASSWORD` signs everyone out too.
+- **Someone stopped helping?** Change or remove the password in **Settings → Staff login**. Staff are signed out and stop getting notifications; you stay signed in.
 - **Use https.** The admin sign-in doesn't work over plain http in production. Render provides https for you.
 - **Keep secrets out of Git.** `.env` and `data/` are already ignored.
 - **Set `TRUST_PROXY` correctly.** The limits on sign-in attempts and orders rely on it to tell visitors apart.

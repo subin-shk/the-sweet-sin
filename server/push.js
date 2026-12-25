@@ -21,12 +21,13 @@ export async function createPush(db, { send = webpush.sendNotification } = {}) {
     publicKey,
     async count() { return (await db.get('SELECT COUNT(*) n FROM push_subs')).n; },
     async has(endpoint) { return !!await db.get('SELECT 1 FROM push_subs WHERE endpoint = ?', [endpoint]); },
-    async subscribe({ endpoint, keys }, device, site) {
-      await db.run(`INSERT INTO push_subs (endpoint, p256dh, auth, device, site) VALUES (?,?,?,?,?)
-        ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device, site = excluded.site`,
-      [endpoint, keys.p256dh, keys.auth, device, site]);
+    async subscribe({ endpoint, keys }, device, site, role = 'owner') {
+      await db.run(`INSERT INTO push_subs (endpoint, p256dh, auth, device, site, role) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device, site = excluded.site, role = excluded.role`,
+      [endpoint, keys.p256dh, keys.auth, device, site, role]);
     },
     async unsubscribe(endpoint) { await db.run('DELETE FROM push_subs WHERE endpoint = ?', [endpoint]); },
+    async clearStaff() { await db.run("DELETE FROM push_subs WHERE role = 'staff'"); },
     async clear() { await db.run('DELETE FROM push_subs'); },
     /** Sends to every phone (or just one); forgets phones that have turned notifications off. */
     async notify(message, onlyEndpoint) {

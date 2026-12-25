@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 
 /**
- * Single-owner admin login. The password comes from ADMIN_PASSWORD; a signed,
- * httpOnly cookie keeps the session (no session table needed).
+ * Admin login. The owner's password comes from ADMIN_PASSWORD. The owner can also set
+ * a staff password in Settings, which only opens the orders. A signed, httpOnly
+ * cookie keeps the session (no session table needed).
  */
 // On https the "__Host-" prefix makes browsers refuse the cookie unless it is
 // Secure, host-only and path=/ — so no subdomain or plain-http page can plant one.
@@ -10,14 +11,30 @@ const cookieName = (secure) => (secure ? '__Host-tss_admin' : 'tss_admin');
 const MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+/** The staff password is chosen in admin and kept in the database, so only a slow, salted hash is stored. */
+const scrypt = (password, salt) => new Promise((resolve, reject) => {
+  crypto.scrypt(String(password), salt, 32, (err, key) => (err ? reject(err) : resolve(key)));
+});
+export async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  return `${salt.toString('hex')}:${(await scrypt(password, salt)).toString('hex')}`;
+}
+export async function checkPassword(candidate, stored) {
+  const [salt, hash] = String(stored || '').split(':').map((x) => Buffer.from(x, 'hex'));
+  if (typeof candidate !== 'string' || !salt?.length || hash?.length !== 32) return false;
+  return crypto.timingSafeEqual(await scrypt(candidate, salt), hash);
+}
+
 const sign = (payload, secret) => crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 
 /**
  * getEpoch/bumpEpoch store a counter (in the database) that is baked into every
  * session: bumping it signs out every device at once. Sessions are also signed with
  * the password, so changing ADMIN_PASSWORD signs everyone out too.
+ * getStaffVersion changes with each new staff password (empty = no staff login), which
+ * signs out staff but not the owner.
  */
-export function createAuth({ password, secret, secureCookies, getEpoch = () => '0', bumpEpoch = () => {} }) {
+export function createAuth({ password, secret, secureCookies, getEpoch = () => '0', bumpEpoch = () => {}, getStaffVersion = () => '' }) {
   const pwHash = sha(password);
   const key = crypto.createHash('sha256').update(String(secret)).update(pwHash).digest();
   const COOKIE = cookieName(secureCookies);
@@ -26,8 +43,8 @@ export function createAuth({ password, secret, secureCookies, getEpoch = () => '
     return crypto.timingSafeEqual(sha(candidate ?? ''), pwHash);
   }
 
-  function issue(res) {
-    const payload = Buffer.from(JSON.stringify({ exp: Date.now() + MAX_AGE_MS, epoch: getEpoch() })).toString('base64url');
+  function issue(res, role = 'owner') {
+    const payload = Buffer.from(JSON.stringify({ exp: Date.now() + MAX_AGE_MS, epoch: getEpoch(), role, ...(role === 'staff' ? { sv: getStaffVersion() } : {}) })).toString('base64url');
     res.cookie(COOKIE, `${payload}.${sign(payload, key)}`, {
       httpOnly: true, sameSite: 'strict', secure: secureCookies, maxAge: MAX_AGE_MS, path: '/',
     });
@@ -42,25 +59,33 @@ export function createAuth({ password, secret, secureCookies, getEpoch = () => '
     clear(res);
   }
 
-  function isAuthed(req) {
+  /** 'owner', 'staff', or null when signed out. */
+  function roleOf(req) {
     const raw = readCookie(req, COOKIE);
-    if (!raw) return false;
+    if (!raw) return null;
     const [payload, sig] = raw.split('.');
-    if (!payload || !sig) return false;
+    if (!payload || !sig) return null;
     const expected = sign(payload, key);
-    if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return false;
+    if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     try {
       const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
-      return data.exp > Date.now() && String(data.epoch) === String(getEpoch());
-    } catch { return false; }
+      if (!(data.exp > Date.now()) || String(data.epoch) !== String(getEpoch())) return null;
+      if (data.role === 'staff') return data.sv && data.sv === getStaffVersion() ? 'staff' : null;
+      // Sessions from before staff logins existed have no role; they were all the owner's.
+      return data.role === undefined || data.role === 'owner' ? 'owner' : null;
+    } catch { return null; }
   }
 
   function requireAdmin(req, res, next) {
-    if (isAuthed(req)) return next();
+    req.role = roleOf(req);
+    if (req.role) return next();
     res.status(401).json({ error: 'Please sign in.' });
   }
+  function requireOwner(req, res, next) {
+    requireAdmin(req, res, () => (req.role === 'owner' ? next() : res.status(403).json({ error: 'Only the owner can do this.' })));
+  }
 
-  return { passwordMatches, issue, clear, isAuthed, requireAdmin, signOutEverywhere };
+  return { passwordMatches, issue, clear, roleOf, requireAdmin, requireOwner, signOutEverywhere };
 }
 
 function readCookie(req, name) {

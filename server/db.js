@@ -107,6 +107,11 @@ export async function openDb({ dataDir, url, authToken } = {}) {
     ]);
   }
 
+  // Which login turned notifications on, so removing the staff login stops theirs.
+  if (!(await db.all('PRAGMA table_info(push_subs)')).some((c) => c.name === 'role')) {
+    await db.run("ALTER TABLE push_subs ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'");
+  }
+
   const insertSeed = (list) => db.batch(list.map((p, i) => {
     const r = { price: null, tag: '', allows_message: 0, ...p, options: JSON.stringify(p.options || []), sort: i };
     return [`INSERT OR IGNORE INTO products (id,name,description,section,price,image,image_alt,tag,sort,options,allows_message)

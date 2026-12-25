@@ -359,3 +359,8 @@
   .adm-top-actions{gap:.7rem}
   .adm-top-actions .adm-link{font-size:.8rem}
 }
+
+/* Staff login */
+.adm-staff-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.adm-staff .adm-msg{margin:.6rem 0 .8rem;overflow-wrap:anywhere}
+.adm-staff b{color:var(--cocoa)}

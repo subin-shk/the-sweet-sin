@@ -1,4 +1,5 @@
 import { GetApp } from './GetApp.jsx';
+import StaffLogin from './StaffLogin.jsx';
 import NotifyCard from './NotifyCard.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import Wordmark from '../Wordmark.jsx';
@@ -47,7 +48,7 @@ export default function Settings({ call, onBrand }) {
   }
 
   async function signOutEverywhere() {
-    if (!confirm('Sign out of admin on every phone and computer, including this one?')) return;
+    if (!confirm('Sign out of admin on every phone and computer, including this one and your staff\u2019s?')) return;
     try { await call('/api/admin/logout-all', { method: 'POST' }); location.reload(); }
     catch (x) { setMsg(x.message); }
   }
@@ -169,8 +170,13 @@ export default function Settings({ call, onBrand }) {
         </fieldset>
 
         <fieldset>
+          <legend>Staff login</legend>
+          <StaffLogin call={call} />
+        </fieldset>
+
+        <fieldset>
           <legend>Security</legend>
-          <p className="field-hint adm-fieldset-note">Lost your phone, or signed in on someone else's computer? This signs you out everywhere. You can sign straight back in here.</p>
+          <p className="field-hint adm-fieldset-note">Lost your phone, or signed in on someone else's computer? This signs you and your staff out everywhere. You can sign straight back in here.</p>
           <button type="button" className="btn btn-ghost adm-sm adm-danger-btn" onClick={signOutEverywhere}>Sign out on all devices</button>
         </fieldset>
 

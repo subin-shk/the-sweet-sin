@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './db.js';
-import { createAuth, rateLimit } from './auth.js';
+import { checkPassword, createAuth, hashPassword, rateLimit } from './auth.js';
 import { orderEmail } from './mailer.js';
 import { createPush } from './push.js';
 import { DEFAULT_BRAND, FONT_STYLES, isColor, isTheme, themeVars } from '../src/brand.js';
@@ -36,10 +36,14 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   // "Sign out on all devices" counter. Kept in memory for speed (there is one server)
   // and saved to the database so it survives restarts.
   let epoch = (await db.get("SELECT value FROM settings WHERE key = 'session_epoch'"))?.value ?? '0';
+  // The orders-only staff login (Settings → Staff login), or empty when there is none.
+  const staffRow = await db.get("SELECT value FROM settings WHERE key = 'staff_login'");
+  let staff = staffRow?.value ? JSON.parse(staffRow.value) : null; // { hash, version }
   const auth = createAuth({
     password: adminPassword, secret: sessionSecret, secureCookies,
     getEpoch: () => epoch,
     bumpEpoch: () => { epoch = String(Number(epoch) + 1); },
+    getStaffVersion: () => staff?.version ?? '',
   });
 
   const app = express();
@@ -190,23 +194,49 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
 
   /* ---------------- admin auth ---------------- */
   const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many attempts. Try again in 15 minutes.' });
-  app.post('/api/admin/login', loginLimiter, (req, res) => {
-    if (!auth.passwordMatches(req.body?.password)) return res.status(401).json({ error: 'That password is not right.' });
-    auth.issue(res);
-    res.json({ ok: true });
+  app.post('/api/admin/login', loginLimiter, async (req, res) => {
+    const role = auth.passwordMatches(req.body?.password) ? 'owner'
+      : staff && await checkPassword(str(req.body?.password, 100), staff.hash) ? 'staff' : null;
+    if (!role) return res.status(401).json({ error: 'That password is not right.' });
+    auth.issue(res, role);
+    res.json({ ok: true, role });
   });
   app.post('/api/admin/logout', (req, res) => { auth.clear(res); res.json({ ok: true }); });
-  app.post('/api/admin/logout-all', auth.requireAdmin, async (req, res) => {
+  app.post('/api/admin/logout-all', auth.requireOwner, async (req, res) => {
     await push.clear(); // a lost phone shouldn't keep getting customers' details
     await db.run(`INSERT INTO settings (key, value) VALUES ('session_epoch', ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(Number(epoch) + 1)]);
     auth.signOutEverywhere(res);
     res.json({ ok: true });
   });
-  app.get('/api/admin/session', (req, res) => res.json({ authed: auth.isAuthed(req) }));
+  app.get('/api/admin/session', (req, res) => { const role = auth.roleOf(req); res.json({ authed: !!role, role }); });
 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
+  // Staff may only use what's listed here; anything else, including routes added later, is the owner's.
+  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/],
+    ['GET', /^\/push$/], ['POST', /^\/push\/(subscribe|unsubscribe|test)$/]];
+  admin.use((req, res, next) => {
+    if (req.role === 'owner' || STAFF_CAN.some(([m, p]) => m === req.method && p.test(req.path))) return next();
+    res.status(403).json({ error: 'Only the owner can do this.' });
+  });
+
+  /* staff login */
+  const saveStaff = async (next) => {
+    await db.run(`INSERT INTO settings (key, value) VALUES ('staff_login', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [next ? JSON.stringify(next) : '']);
+    staff = next; // a new version signs out every staff device
+    await push.clearStaff(); // and they stop getting customers' details
+  };
+  admin.get('/staff', (req, res) => res.json({ enabled: !!staff }));
+  admin.put('/staff', async (req, res) => {
+    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    if (password.length < 8 || password.length > 100) return res.status(422).json({ error: 'Use at least 8 characters.' });
+    if (auth.passwordMatches(password)) return res.status(422).json({ error: 'Choose a different password from your own.' });
+    await saveStaff({ hash: await hashPassword(password), version: crypto.randomUUID() });
+    res.json({ enabled: true });
+  });
+  admin.delete('/staff', async (req, res) => { await saveStaff(null); res.json({ enabled: false }); });
 
   /* orders */
   admin.get('/orders', async (req, res) => {
@@ -215,7 +245,8 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       ? await db.all('SELECT * FROM orders WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 500', [status])
       : await db.all('SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 500');
     const counts = Object.fromEntries((await db.all('SELECT status, COUNT(*) n FROM orders GROUP BY status')).map((r) => [r.status, r.n]));
-    res.json({ orders: rows.map(rowToOrder), counts });
+    const currency = (await db.get("SELECT value FROM settings WHERE key = 'currency'"))?.value ?? '';
+    res.json({ orders: rows.map(rowToOrder), counts, currency });
   });
   admin.patch('/orders/:id', async (req, res) => {
     const o = await db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
@@ -345,7 +376,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   admin.post('/push/subscribe', async (req, res) => {
     const sub = req.body?.subscription;
     if (!validSub(sub)) return res.status(422).json({ error: "This device's notification details look wrong. Try again." });
-    await push.subscribe(sub, str(req.body.device, 60), `https://${req.get('host')}`);
+    await push.subscribe(sub, str(req.body.device, 60), `https://${req.get('host')}`, req.role);
     res.status(201).json({ ok: true, devices: await push.count() });
   });
   admin.post('/push/unsubscribe', async (req, res) => {
