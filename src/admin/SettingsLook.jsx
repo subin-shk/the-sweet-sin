@@ -74,32 +74,82 @@ export function Colours({ f, set }) {
   );
 }
 
-export function Words({ f, putContent }) {
-  const { text, show } = f.content;
-  const write = (changes) => putContent('text', { ...text, ...changes });
+/** Tip shown at the top of text-editing pages. */
+function StarTip() {
+  return (
+    <p className="adm-tip">Put *stars* around a word to show it in your colour.
+      <span>Loved *deeply* <i aria-hidden="true">→</i> Loved <em>deeply</em></span>
+    </p>
+  );
+}
+
+/** Renders fields + reset button for one WORDS group. */
+function WordGroup({ g, text, write }) {
+  const changed = g.fields.some((x) => text[x.key] !== DEFAULT_TEXT[x.key]);
   return (
     <>
-      <p className="adm-tip">Tip: put stars around a word to show it in your colour, like bold in WhatsApp.
-        <span>Loved *deeply* <i aria-hidden="true">→</i> Loved <em>deeply</em></span></p>
-      {WORDS.map((g, i) => {
-        const changed = g.fields.some((x) => text[x.key] !== DEFAULT_TEXT[x.key]);
-        return (
-          <details key={g.id} className="adm-group-box" open={i === 0}>
-            <summary><b>{g.title}</b><small>{show[g.id] === false ? 'Hidden from your shop right now' : g.about}</small></summary>
-            <div>
-              {g.fields.map((x) => (
-                <Field key={x.key} label={x.label} optional={x.optional} hint={x.hint}>
-                  {x.rows
-                    ? <textarea rows={x.rows} value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />
-                    : <input value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />}
-                </Field>
-              ))}
-              {changed && <button type="button" className="adm-link adm-reset"
-                onClick={() => write(Object.fromEntries(g.fields.map((x) => [x.key, x.value])))}>Put back the original words</button>}
-            </div>
-          </details>
-        );
-      })}
+      {g.fields.map((x) => (
+        <Field key={x.key} label={x.label} optional={x.optional} hint={x.hint}>
+          {x.rows
+            ? <textarea rows={x.rows} value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />
+            : <input value={text[x.key]} maxLength={x.max} onChange={(e) => write({ [x.key]: e.target.value })} />}
+        </Field>
+      ))}
+      {changed && (
+        <button type="button" className="adm-link adm-reset"
+          onClick={() => write(Object.fromEntries(g.fields.map((x) => [x.key, x.value])))}>
+          Put back the original words
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Top of page — the headline and first impression. */
+export function PageTopWords({ f, putContent }) {
+  const { text } = f.content;
+  const write = (changes) => putContent('text', { ...text, ...changes });
+  const g = WORDS.find((g) => g.id === 'hero');
+  return (
+    <>
+      <StarTip />
+      <p className="field-hint adm-fieldset-note">{g.about}</p>
+      <WordGroup g={g} text={text} write={write} />
+    </>
+  );
+}
+
+/** Your story — the about section customers read. */
+export function StoryWords({ f, putContent }) {
+  const { text } = f.content;
+  const write = (changes) => putContent('text', { ...text, ...changes });
+  const g = WORDS.find((g) => g.id === 'story');
+  return (
+    <>
+      <StarTip />
+      <p className="field-hint adm-fieldset-note">{g.about}</p>
+      <WordGroup g={g} text={text} write={write} />
+    </>
+  );
+}
+
+/** Everything else — menu heading, ordering steps, close-up, contact text. */
+export function MoreWords({ f, putContent }) {
+  const { text, show } = f.content;
+  const write = (changes) => putContent('text', { ...text, ...changes });
+  const groups = WORDS.filter((g) => !['hero', 'story'].includes(g.id));
+  return (
+    <>
+      <StarTip />
+      {groups.map((g, i) => (
+        <details key={g.id} className="adm-group-box" open={i === 0}>
+          <summary>
+            <b>{g.title}</b>
+            <small>{show[g.id] === false ? 'Hidden from your shop right now' : g.about}</small>
+          </summary>
+          <div><WordGroup g={g} text={text} write={write} /></div>
+        </details>
+      ))}
     </>
   );
 }
@@ -138,41 +188,70 @@ export function LinkPreview({ f, putContent, call, onBusy }) {
   );
 }
 
-export function Parts({ f, putContent }) {
+/** Page sections on/off + announcement — merged into one focused panel. */
+export function Display({ f, putContent }) {
+  const a = f.content.announcement;
   return (
     <>
-      <p className="field-hint adm-fieldset-note">Turn off any part of the page you don't need. Nothing is deleted, so you can turn it back on later.</p>
+      <h3 className="adm-h3">Page sections</h3>
+      <p className="field-hint adm-fieldset-note">Turn off any part you don't need. Nothing is deleted, so you can turn it back on later.</p>
       {PARTS.map((x) => (
         <Toggle key={x.key} on={f.content.show[x.key]} title={x.label} about={x.about}
           onChange={(on) => putContent('show', { ...f.content.show, [x.key]: on })} />
       ))}
+      <h3 className="adm-h3">Announcement</h3>
+      <p className="field-hint adm-fieldset-note">A banner customers see at the very top of the page.</p>
+      {a.on && a.text.trim() && (
+        <p className="announce adm-announce-preview" style={themeVars(f.shop_theme, f.shop_color)}>{a.text}</p>
+      )}
+      <Toggle on={a.on} title={a.on ? 'Announcement is on' : 'No announcement showing'}
+        about="A coloured line at the very top of your shop."
+        onChange={(on) => putContent('announcement', { ...a, on })} />
+      {a.on && (
+        <Field label="Your announcement" hint={`${140 - a.text.length} characters left`}>
+          <input value={a.text} maxLength={140} placeholder="e.g. Dashain orders open until 5 October"
+            onChange={(e) => putContent('announcement', { ...a, text: e.target.value })} />
+        </Field>
+      )}
     </>
   );
 }
 
-export function Announce({ f, putContent }) {
-  const a = f.content.announcement;
+/** Live preview of social links — tap to test before saving. */
+function ContactPreview({ instagram, whatsapp, email }) {
+  const rows = [
+    instagram && { label: 'Instagram', href: `https://instagram.com/${instagram}`, text: `@${instagram}` },
+    whatsapp && { label: 'WhatsApp', href: `https://wa.me/${whatsapp}`, text: `+${whatsapp}` },
+    email && { label: 'Email', href: `mailto:${email}`, text: email },
+  ].filter(Boolean);
+  if (!rows.length) return null;
   return (
-    <>
-      {a.on && a.text.trim() && <p className="announce adm-announce-preview" style={themeVars(f.shop_theme, f.shop_color)}>{a.text}</p>}
-      <Toggle on={a.on} title={a.on ? 'The announcement is showing' : 'No announcement'} about="A coloured line at the very top of your shop."
-        onChange={(on) => putContent('announcement', { ...a, on })} />
-      <Field label="Your announcement" hint={`${140 - a.text.length} letters left.`}>
-        <input value={a.text} maxLength={140} placeholder="e.g. Dashain orders are open until 5 October"
-          onChange={(e) => putContent('announcement', { ...a, text: e.target.value })} /></Field>
-    </>
+    <div className="adm-contact-preview">
+      <span className="adm-contact-preview-heading">Preview — tap to test</span>
+      {rows.map((r) => (
+        <div key={r.label} className="adm-contact-preview-row">
+          <span className="adm-contact-preview-label">{r.label}</span>
+          <a href={r.href} target="_blank" rel="noopener noreferrer" className="adm-contact-preview-link">{r.text}</a>
+        </div>
+      ))}
+    </div>
   );
 }
 
 export function ContactDetails({ f, set }) {
   return (
     <>
-      <p className="field-hint adm-fieldset-note">How customers can reach you. An empty one shows “Coming soon”.</p>
-      <Field label="Instagram name">
-        <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span></Field>
-      <Field label="WhatsApp number" hint="Start with 977, then the number. No spaces.">
-        <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} /></Field>
-      <Field label="Email"><input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} /></Field>
+      <p className="field-hint adm-fieldset-note">How customers can reach you. Leave one empty and it shows "Coming soon" on your shop.</p>
+      <Field label="Instagram username">
+        <span className="adm-prefix"><i>@</i><input value={f.instagram} onChange={set('instagram')} placeholder="thesweetsin" maxLength={60} /></span>
+      </Field>
+      <Field label="WhatsApp number" hint="Country code first, then the number. No spaces — e.g. 9779800000000">
+        <input value={f.whatsapp} onChange={set('whatsapp')} placeholder="9779800000000" inputMode="tel" maxLength={20} />
+      </Field>
+      <Field label="Email address">
+        <input type="email" value={f.email} onChange={set('email')} placeholder="hello@thesweetsin.com" maxLength={120} />
+      </Field>
+      <ContactPreview instagram={f.instagram} whatsapp={f.whatsapp} email={f.email} />
     </>
   );
 }

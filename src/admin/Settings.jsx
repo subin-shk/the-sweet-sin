@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FONT_STYLES, THEMES, applyTheme, loadFonts } from '../brand.js';
 import { PARTS, PHOTOS } from '../content.js';
-import { Announce, Colours, ContactDetails, LinkPreview, NameLogo, Parts, Photos, Words } from './SettingsLook.jsx';
+import { Colours, ContactDetails, Display, LinkPreview, MoreWords, NameLogo, PageTopWords, Photos, StoryWords } from './SettingsLook.jsx';
+import SettingsSections from './SettingsSections.jsx';
 import { Alerts, Delivery, TakingOrders } from './SettingsOrders.jsx';
 import Backup from './Backup.jsx';
 import Staff from './Staff.jsx';
@@ -28,12 +29,14 @@ const GROUPS = [
   ['Your shop page', [
     { id: 'name', title: 'Name and logo', Page: NameLogo, now: (s) => s.shop_name, fields: ['shop_name'] },
     { id: 'colours', title: 'Colours and lettering', Page: Colours, now: (s) => THEMES.find((t) => t.id === s.shop_theme)?.label || 'Your own colour' },
-    { id: 'words', title: 'Words', Page: Words, now: () => 'Headline, story, how to order' },
+    { id: 'contact', title: 'Contact details', Page: ContactDetails, now: (s) => s.instagram ? `@${s.instagram}` : 'Instagram, WhatsApp, email', fields: ['email'] },
+    { id: 'page-top', title: 'Top of page', Page: PageTopWords, now: (s) => s.content.text.hero_line1.replace(/\*/g, '') || 'Your headline' },
+    { id: 'your-story', title: 'Your story', Page: StoryWords, now: (s) => s.content.text.story_title.replace(/\*/g, '') || 'Tell customers who you are' },
+    { id: 'more-words', title: 'Menu & more text', Page: MoreWords, now: () => 'Menu, ordering, contact text' },
+    { id: 'sections', title: 'Menu sections', Page: SettingsSections, now: (s) => `${s.sections?.length || 0} section${s.sections?.length === 1 ? '' : 's'}`, ownSave: true },
     { id: 'photos', title: 'Photos', Page: Photos, now: (s) => { const n = PHOTOS.filter((x) => s.content.photos[x.key]).length; return n ? `${n} of ${PHOTOS.length} are yours` : 'Using the example photos'; } },
-    { id: 'parts', title: 'Show or hide', Page: Parts, now: (s) => { const n = PARTS.filter((x) => !s.content.show[x.key]).length; return n ? `${n} hidden` : 'Everything is showing'; } },
-    { id: 'announcement', title: 'Announcement', Page: Announce, now: (s) => (s.content.announcement.on ? s.content.announcement.text : 'Off'), fields: ['announcement'] },
-    { id: 'preview', title: 'Link preview', Page: LinkPreview, now: () => 'For WhatsApp and Facebook' },
-    { id: 'contact', title: 'Contact details', Page: ContactDetails, now: () => 'Instagram, WhatsApp, email', fields: ['email'] },
+    { id: 'display', title: "What's showing", Page: Display, now: (s) => { const n = PARTS.filter((x) => !s.content.show[x.key]).length; const ann = s.content.announcement.on ? ' · Announcement on' : ''; return n ? `${n} hidden${ann}` : `Everything showing${ann}`; }, fields: ['announcement'] },
+    { id: 'link-preview', title: 'Link preview', Page: LinkPreview, now: () => 'For WhatsApp and Facebook' },
   ]],
   ['Orders', [
     { id: 'orders', title: 'Open days and limits', Page: TakingOrders, now: (s) => (s.ordering_open ? 'Open for orders' : 'Orders are paused'), fields: ['closed_days', 'closed_dates', 'daily_limit'] },
