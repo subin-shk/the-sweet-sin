@@ -2,6 +2,7 @@ import OrderForm from './OrderForm.jsx';
 import Bill from './Bill.jsx';
 import Baking from './Baking.jsx';
 import DateFilter, { NO_DATES, dateQuery } from './DateFilter.jsx';
+import OrderList, { daySummary, groupByDay, usePhone } from './OrderList.jsx';
 import NotifyCard from './NotifyCard.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatPrice } from '../api.js';
@@ -9,6 +10,7 @@ import { formatPrice } from '../api.js';
 const STATUSES = [['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['completed', 'Sold'], ['cancelled', 'Cancelled']];
 const FILTERS = [...STATUSES.slice(0, 3), ['overdue', 'Overdue'], ...STATUSES.slice(3), ['all', 'All']];
 const EMPTY = { new: 'No new orders right now. New ones show up here automatically.', overdue: 'Nothing is overdue.' };
+const TO_DO = ['new', 'confirmed', 'ready', 'overdue']; // these are split by day
 const MAX = 500; // the most the server sends at once
 /** Days since an unfinished order was due, or 0. */
 const daysLate = (o, today) => (today && ['new', 'confirmed', 'ready'].includes(o.status) ? Math.max(0, Math.round((Date.parse(today) - Date.parse(o.preferred_date)) / 86400000)) : 0);
@@ -34,6 +36,8 @@ export default function Orders({ call, onNewCount, isOwner }) {
   const [bill, setBill] = useState(null);
   const [msg, setMsg] = useState('');
   const latest = useRef(0);
+  const phone = usePhone();
+  const [showDates, setShowDates] = useState(false); // on a phone the date filter stays out of the way
 
   const query = new URLSearchParams(Object.entries({ ...(filter !== 'all' && { status: filter }), ...dateQuery(dates, data.today) }).filter(([, v]) => v)).toString();
   const load = useCallback(async () => {
@@ -78,6 +82,18 @@ export default function Orders({ call, onNewCount, isOwner }) {
   // First tap sorts up, second down, third goes back to the usual order.
   const sortBy = (col) => setSort((s) => (s?.col !== col ? { col, down: false } : s.down ? null : { col, down: true }));
 
+  const statusPick = (o) => (
+    <select className={`s-${o.status}`} aria-label={`Status of ${o.code}`} value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
+      {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+    </select>
+  );
+  const actions = (o) => <>
+    <button type="button" className="adm-link" aria-label={`Edit ${o.code}`} onClick={() => setEditing(o)}>Edit</button>
+    {o.status !== 'cancelled' && <button type="button" className="adm-link" aria-label={`Bill for ${o.code}`} onClick={() => setBill(o)}>Bill</button>}
+  </>;
+  // Sorting by a column puts everything in one list, until the sorting is taken off again.
+  const groups = TO_DO.includes(filter) && !by && data.today ? groupByDay(rows, data.today, fmtDate) : [{ name: '', orders: rows }];
+
   return (
     <section>
       <div className="adm-head">
@@ -88,13 +104,17 @@ export default function Orders({ call, onNewCount, isOwner }) {
           <button className="btn btn-primary adm-sm" type="button" onClick={() => setEditing('new')} disabled={!data.today}>Add order</button>
         </div>
       </div>
-      {editing && <OrderForm key={editing.id || 'new'} call={call} order={editing === 'new' ? null : editing} currency={currency} today={data.today} onClose={() => setEditing(null)} onSaved={onSaved} />}
+      {editing && <OrderForm key={editing.id || 'new'} call={call} order={editing === 'new' ? null : editing} currency={currency} today={data.today} onClose={() => setEditing(null)} onSaved={onSaved} onBill={(o) => { setEditing(null); setBill(o); }} />}
       {bill && <Bill o={bill} currency={currency} call={call} onClose={() => setBill(null)} />}
       {!hideNotify && <NotifyCard call={call} compact onDismiss={() => { localStorage.setItem('tss-hide-notify', '1'); setHideNotify(true); }} />}
+      <div className="adm-view-row">
       <div className="adm-view" role="group" aria-label="View">
         {[['orders', 'Orders'], ['baking', 'Baking list']].map(([k, l]) => (
           <button key={k} type="button" aria-pressed={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>
         ))}
+      </div>
+      {phone && view === 'orders' && <button type="button" className={`adm-dates-btn ${dates.preset ? 'on' : ''}`} aria-expanded={showDates || !!dates.preset}
+        onClick={() => { setDates(NO_DATES); setShowDates(!showDates && !dates.preset); }}>{dates.preset ? 'Clear dates' : 'Dates'}</button>}
       </div>
       {view === 'baking' && <Baking call={call} />}
       {view === 'orders' && <>
@@ -105,13 +125,15 @@ export default function Orders({ call, onNewCount, isOwner }) {
             </button>
           ))}
         </div>
-        <DateFilter value={dates} onChange={setDates} />
+        {(!phone || showDates || dates.preset) && <DateFilter value={dates} onChange={setDates} />}
         <p className="adm-msg" role="status">{msg}</p>
 
         {state === 'error' && <p className="adm-empty">Couldn't load orders. <button className="adm-link" onClick={load}>Try again</button></p>}
         {state === 'ready' && !rows.length && <p className="adm-empty">{dates.preset ? 'No orders for these dates.' : EMPTY[filter] || 'Nothing here.'}</p>}
 
-        {rows.length > 0 && (
+        {phone && rows.length > 0 && <OrderList orders={data.orders} today={data.today} currency={currency} grouped={TO_DO.includes(filter)}
+          fmtDate={fmtDate} itemsText={itemsText} daysLate={daysLate} statusPick={statusPick} actions={actions} onEdit={setEditing} />}
+        {!phone && rows.length > 0 && (
           <div className="adm-sheet" tabIndex="0" role="region" aria-label="Orders table">
             <table>
               <thead><tr>
@@ -121,8 +143,9 @@ export default function Orders({ call, onNewCount, isOwner }) {
                   </th>
                 ))}
               </tr></thead>
-              <tbody>
-                {rows.map((o) => {
+              {groups.map((g) => <tbody key={g.name}>
+                {g.name && <tr className="day"><th colSpan={COLUMNS.length} scope="rowgroup"><div className={g.late ? 'is-late' : ''}>{g.name} <span>{daySummary(g, currency)}</span></div></th></tr>}
+                {g.orders.map((o) => {
                   const late = daysLate(o, data.today);
                   return (
                     <tr key={o.id} onClick={(e) => !e.target.closest('a,button,select') && setEditing(o)}>
@@ -131,19 +154,14 @@ export default function Orders({ call, onNewCount, isOwner }) {
                       <td className="items" title={itemsText(o)}><span>{itemsText(o)}</span></td>
                       <td className="num">{o.total != null ? formatPrice(o.total) : '–'}</td>
                       <td>{o.paid_on || o.paid_via ? <>{o.paid_on ? fmtDate(o.paid_on) : 'Paid'}<small>{o.paid_via}</small></> : '–'}</td>
-                      <td>
-                        <select className={`s-${o.status}`} aria-label={`Status of ${o.code}`} value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
-                          {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                        </select>
-                      </td>
+                      <td>{statusPick(o)}</td>
                       <td>{o.phone ? <a href={`tel:${o.phone.replace(/\s/g, '')}`}>{o.phone}</a> : '–'}</td>
                       <td>{fmtPlaced(o.created_at)}</td>
-                      <td className="acts"><button type="button" className="adm-link" aria-label={`Edit ${o.code}`} onClick={() => setEditing(o)}>Edit</button>
-                        {o.status !== 'cancelled' && <button type="button" className="adm-link" aria-label={`Bill for ${o.code}`} onClick={() => setBill(o)}>Bill</button>}</td>
+                      <td className="acts">{actions(o)}</td>
                     </tr>
                   );
                 })}
-              </tbody>
+              </tbody>)}
             </table>
           </div>
         )}

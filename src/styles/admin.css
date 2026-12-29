@@ -549,7 +549,7 @@
 .adm-sheet table{width:100%;min-width:1080px;border-collapse:separate;border-spacing:0;font-size:.9rem;font-variant-numeric:tabular-nums}
 .adm-sheet th,.adm-sheet td{padding:.5rem .7rem;text-align:left;vertical-align:middle;font-weight:400;white-space:nowrap;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .adm-sheet tr>:last-child{border-right:0}
-.adm-sheet tbody tr:last-child>*{border-bottom:0}
+.adm-sheet tbody:last-child tr:last-child>*{border-bottom:0}
 .adm-sheet thead th{background:var(--cream-2);font-size:.82rem;font-weight:600;color:var(--cocoa-2);border-bottom-color:var(--line-strong)}
 .adm-sheet thead button{font:inherit;color:inherit;background:none;border:0;padding:.3rem 0;cursor:pointer}
 .adm-sheet .num{text-align:right}
@@ -563,12 +563,12 @@
 .adm-sheet .items{max-width:240px}
 .adm-sheet .items span{display:block;overflow:hidden;text-overflow:ellipsis}
 .adm-sheet td a{color:var(--burgundy)}
-.adm-sheet select{font:inherit;font-size:.84rem;font-weight:600;min-height:36px;padding:.25rem .5rem;border:1px solid transparent;border-radius:6px;cursor:pointer;color:var(--cocoa);background:var(--cream-2)}
-.adm-sheet select.s-new{background-color:var(--burgundy);color:#fff}
-.adm-sheet select.s-confirmed{background-color:#E8D9B8;color:#5B4318}
-.adm-sheet select.s-ready{background-color:#D6E6D3;color:#2F5A36}
-.adm-sheet select.s-cancelled{background-color:#F3E1E0;color:#A2302F}
-.adm-sheet select option{background:#fff;color:#222}
+:is(.adm-sheet,.adm-olist) select{font:inherit;font-size:.84rem;font-weight:600;min-height:36px;padding:.25rem .5rem;border:1px solid transparent;border-radius:6px;cursor:pointer;color:var(--cocoa);background:var(--cream-2)}
+:is(.adm-sheet,.adm-olist) select.s-new{background-color:var(--burgundy);color:#fff}
+:is(.adm-sheet,.adm-olist) select.s-confirmed{background-color:#E8D9B8;color:#5B4318}
+:is(.adm-sheet,.adm-olist) select.s-ready{background-color:#D6E6D3;color:#2F5A36}
+:is(.adm-sheet,.adm-olist) select.s-cancelled{background-color:#F3E1E0;color:#A2302F}
+:is(.adm-sheet,.adm-olist) select option{background:#fff;color:#222}
 .adm-sheet .acts button{min-height:36px;padding:.3rem .45rem}
 .adm-hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .adm-neworder .adm-contact{margin:0 0 1rem}
@@ -581,8 +581,39 @@
   .adm-dates label{flex:1 1 100%}
   .adm-dates label input{flex:1}
   .adm-sheet tr>:first-child{width:124px;max-width:124px}
-  .adm-sheet select{font-size:16px;min-height:42px}
+  :is(.adm-sheet,.adm-olist) select{font-size:16px;min-height:42px}
   .adm-sheet .acts button{min-height:44px}
 }
 /* The same dropdowns everywhere: Safari draws its own grey ones and ignores the colours. */
-.field select,.adm-neworder-line select,.adm-dates select,.adm-sheet select{-webkit-appearance:none;appearance:none;padding-right:2rem;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23A08C80' stroke-width='2'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .75rem center}
+.field select,.adm-neworder-line select,.adm-dates select,:is(.adm-sheet,.adm-olist) select{-webkit-appearance:none;appearance:none;padding-right:2rem;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23A08C80' stroke-width='2'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .75rem center}
+
+.adm-sheet tbody tr.day{cursor:default}
+.adm-sheet tbody tr.day>th{width:auto;max-width:none;position:static;padding:.75rem .7rem .5rem;background:var(--cream)}
+.adm-sheet tr.day div{position:sticky;left:.7rem;display:inline-block;font-size:.98rem;font-weight:600}
+.adm-sheet tr.day div.is-late{color:#A2302F}
+.adm-sheet tr.day span{margin-left:.6rem;font-size:.86rem;font-weight:400;color:var(--muted)}
+
+/* Orders on a phone */
+.adm-view-row{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:1.1rem}
+.adm-view-row .adm-view{margin:0}
+.adm-dates-btn{font:inherit;font-size:.9rem;min-height:44px;padding:.4rem 1rem;border:1px solid var(--line-strong);border-radius:999px;background:var(--paper);color:var(--cocoa-2);cursor:pointer}
+.adm-dates-btn.on{background:var(--burgundy);border-color:var(--burgundy);color:#fff}
+.adm-oday{margin-bottom:1.3rem}
+.adm-oday h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;font-family:var(--sans);font-size:1.02rem;font-weight:600;letter-spacing:0;margin:0 .1rem .5rem}
+.adm-oday h2 span{font-size:.86rem;font-weight:400;color:var(--muted)}
+.adm-oday h2.is-late,.adm-olist .is-late{color:#A2302F}
+.adm-olist{list-style:none;margin:0;padding:0;border:1px solid var(--line-strong);border-radius:10px;background:var(--paper)}
+.adm-olist li{padding:.75rem .85rem;border-bottom:1px solid var(--line);cursor:pointer}
+.adm-olist li:last-child{border-bottom:0}
+.adm-olist .top,.adm-olist .end{display:flex;justify-content:space-between;align-items:center;gap:.8rem}
+.adm-olist .top button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font:inherit;font-weight:600;color:var(--cocoa);background:none;border:0;padding:.2rem 0;cursor:pointer}
+.adm-olist b{font-weight:600;font-variant-numeric:tabular-nums}
+.adm-olist .items{margin:0 0 .35rem;font-size:.92rem;color:var(--cocoa-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-olist .info{margin:0 0 .5rem;font-size:.88rem;color:var(--muted)}
+.adm-olist .acts{display:flex;gap:1.2rem}
+.adm-olist .acts button{min-height:44px}
+.adm-olist .info .is-late,.adm-olist .is-paid{font-weight:600}
+.adm-olist .is-paid{color:#2F5A36}
+.adm-olist select{flex:none}
+@media (max-width:760px){.adm-dates{margin-top:-.4rem}}
+@media print{.adm-view-row{display:none!important}}

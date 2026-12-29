@@ -28,7 +28,7 @@ function fromOrder(o) {
 }
 
 /** Adds an order taken by phone, on Instagram or in person, or changes any order. */
-export default function OrderForm({ call, order, currency, today, onClose, onSaved }) {
+export default function OrderForm({ call, order, currency, today, onClose, onSaved, onBill }) {
   const [start] = useState(() => (order ? fromOrder(order) : null));
   const [menu, setMenu] = useState(null); // { products, settings }
   const [f, setF] = useState(start?.f || { name: '', phone: '', fulfilment: 'pickup', area: '', address: '', fee: '', date: today, status: 'confirmed', notes: '', admin_note: '', paid_on: '', paid_via: '', total: '' });
@@ -40,7 +40,7 @@ export default function OrderForm({ call, order, currency, today, onClose, onSav
   const dialogRef = useRef(null);
   const [first] = useState(() => JSON.stringify([f, lines]));
   const close = useRef(null);
-  close.current = () => { if (JSON.stringify([f, lines]) === first || confirm('Close without saving?')) onClose(); };
+  close.current = (then = onClose) => { if (JSON.stringify([f, lines]) === first || confirm('Close without saving?')) then(); };
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -98,10 +98,11 @@ export default function OrderForm({ call, order, currency, today, onClose, onSav
         </div>
         <div className="adm-neworder-body">
           {!order && <p className="field-hint adm-neworder-hint">Only the item is needed. Skip anything you don't know.</p>}
-          {order && (order.phone || order.email) && <div className="adm-contact">
+          {order && (order.phone || order.email || order.status !== 'cancelled') && <div className="adm-contact">
             {order.phone && <><a className="btn btn-ghost adm-sm" href={`tel:${order.phone.replace(/\s/g, '')}`}>Call</a>
               <a className="btn btn-ghost adm-sm" href={`https://wa.me/${waNumber(order.phone)}`} target="_blank" rel="noopener">WhatsApp</a></>}
             {order.email && <a className="btn btn-ghost adm-sm" href={`mailto:${order.email}`}>Email</a>}
+            {order.status !== 'cancelled' && <button type="button" className="btn btn-ghost adm-sm" onClick={() => close.current(() => onBill(order))}>Bill</button>}
           </div>}
           <div className="adm-row">
             <Field label="Customer name" optional error={errors.name}><input value={f.name} onChange={set('name')} maxLength={80} autoFocus={!order} />{err('name')}</Field>

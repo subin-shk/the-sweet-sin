@@ -1,8 +1,18 @@
 import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import ErrorScreen from './ErrorScreen.jsx';
 import Site from './site/Site.jsx';
 
 // The admin dashboard is a separate chunk so customers never download it.
+// A tab left open while a new version goes live asks for files that are gone: reload once to get the new ones.
+addEventListener('vite:preloadError', (e) => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('tss-reloaded') || 0) < 30000) return; // didn't help; ErrorScreen takes over
+    sessionStorage.setItem('tss-reloaded', String(Date.now()));
+  } catch { return; }
+  e.preventDefault();
+  location.reload();
+});
 const Admin = lazy(() => import('./admin/Admin.jsx'));
 const isAdmin = location.pathname.replace(/\/+$/, '') === '/admin';
 
@@ -21,6 +31,6 @@ if (isAdmin) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {isAdmin ? <Suspense fallback={null}><Admin /></Suspense> : <Site />}
+    <ErrorScreen>{isAdmin ? <Suspense fallback={null}><Admin /></Suspense> : <Site />}</ErrorScreen>
   </StrictMode>
 );
