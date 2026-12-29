@@ -133,11 +133,17 @@ function Editor({ call, sections, item, currency, onClose, onSaved, onDelete }) 
   const hasSizes = f.options.length > 0;
   const setOption = (i, k, v) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }));
   // Picking the Cakes section on a new item starts it with the usual sizes and a message box.
+  // Picking another one takes them away again, and coming back brings them back as they were left.
+  const [cake, setCake] = useState({ options: CAKE_SIZES, allows_message: true });
+  const [cakeOn, setCakeOn] = useState(false);
   const setSection = (e) => {
     const section = e.target.value;
-    setF((x) => (!item && section === 'cakes' && !x.options.length
-      ? { ...x, section, options: CAKE_SIZES, allows_message: true }
-      : { ...x, section }));
+    if (!item && section === 'cakes' && !f.options.length) {
+      setF({ ...f, ...cake, section }); setCakeOn(true);
+    } else if (cakeOn && section !== 'cakes') {
+      setCake({ options: f.options.length ? f.options : CAKE_SIZES, allows_message: f.allows_message });
+      setF({ ...f, section, options: [], allows_message: false }); setCakeOn(false);
+    } else setF({ ...f, section });
   };
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState('');

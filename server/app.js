@@ -13,7 +13,7 @@ import { themeVars } from '../src/brand.js';
 import { createJobs } from './jobs.js';
 import { headStart, shareTags } from './share.js';
 import { BackupError, fullBackup, ordersCsv, restoreBackup } from './backup.js';
-import { dateProblem, deliveryFee } from '../src/ordering.js';
+import { dateProblem, deliveryFee, isDate } from '../src/ordering.js';
 import { dailyLimit, emailList, noticeDays, parse, publicSettings, readSections, readSettings, sectionsOf, str } from './settings.js';
 import { inlineScriptHashes, isRealImage, sameOriginWrites, securityHeaders } from './security.js';
 
@@ -237,7 +237,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
   // Staff may only use what's listed here; anything else, including routes added later, is the owner's.
-  const STAFF_CAN = [['GET', /^\/orders$/], ['PATCH', /^\/orders\/[^/]+$/], ['GET', /^\/orders\/[^/]+\/history$/], ['GET', /^\/baking$/],
+  const STAFF_CAN = [['GET', /^\/orders$/], ['POST', /^\/orders$/], ['GET', /^\/typed-items$/], ['PATCH', /^\/orders\/[^/]+$/], ['PUT', /^\/orders\/[^/]+$/], ['GET', /^\/orders\/[^/]+\/history$/], ['GET', /^\/baking$/],
     ['GET', /^\/push$/], ['POST', /^\/push\/(subscribe|unsubscribe|test)$/]];
   admin.use((req, res, next) => {
     if (req.user.role === 'owner' || STAFF_CAN.some(([m, p]) => m === req.method && p.test(req.path))) return next();
@@ -291,14 +291,115 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   // Each order with its latest change, so the card can say who did it.
   const last = (col) => `(SELECT ${col} FROM order_events e WHERE e.order_id = orders.id ORDER BY e.id DESC LIMIT 1) AS last_${col}`;
   const ORDERS = `SELECT *, ${last('who')}, ${last('what')}, ${last('at')} FROM orders`;
+  // The day has passed, but it was never handed over or cancelled.
+  const OVERDUE = "status IN ('new', 'confirmed', 'ready') AND preferred_date < ?";
   admin.get('/orders', async (req, res) => {
-    const status = ORDER_STATUSES.includes(req.query.status) ? req.query.status : null;
-    const rows = status
-      ? await db.all(`${ORDERS} WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 500`, [status])
-      : await db.all(`${ORDERS} ORDER BY created_at DESC, id DESC LIMIT 500`);
-    const counts = Object.fromEntries((await db.all('SELECT status, COUNT(*) n FROM orders GROUP BY status')).map((r) => [r.status, r.n]));
+    const today = shopDate();
+    // Dates narrow the list and the counts: by the day the order is for, or by when it was placed (UTC).
+    const placed = req.query.by === 'placed';
+    const col = placed ? 'created_at' : 'preferred_date';
+    const isBound = (v) => typeof v === 'string' && (placed ? /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(v) : isDate(v));
+    const dates = [[`${col} >= ?`, req.query.from], [`${col} <= ?`, req.query.to]].filter(([, v]) => isBound(v));
+    const find = (select, extra = [], end = '') => {
+      const all = [...dates, ...extra];
+      return db.all(`${select}${all.length ? ` WHERE ${all.map(([sql]) => sql).join(' AND ')}` : ''} ${end}`, all.filter((x) => x.length > 1).map(([, v]) => v));
+    };
+    const isOverdue = req.query.status === 'overdue';
+    const status = ORDER_STATUSES.includes(req.query.status) ? [['status = ?', req.query.status]] : isOverdue ? [[OVERDUE, today]] : [];
+    const rows = await find(ORDERS, status, `ORDER BY ${isOverdue || (dates.length && !placed) ? 'preferred_date, id' : 'created_at DESC, id DESC'} LIMIT 500`);
+    const counts = Object.fromEntries((await find('SELECT status, COUNT(*) n FROM orders', [], 'GROUP BY status')).map((r) => [r.status, r.n]));
+    const overdue = (await find('SELECT COUNT(*) n FROM orders', [[OVERDUE, today]]))[0].n;
+    const new_count = (await db.get("SELECT COUNT(*) n FROM orders WHERE status = 'new'")).n; // for the badge, whatever the dates
     const currency = (await db.get("SELECT value FROM settings WHERE key = 'currency'"))?.value ?? '';
-    res.json({ orders: rows.map(rowToOrder), counts, currency });
+    res.json({ orders: rows.map(rowToOrder), counts, overdue, new_count, today, currency });
+  });
+  // Orders taken by phone, on Instagram or in person. The shop's own rules (open days, notice, orders per day,
+  // sold out) don't apply, prices can be changed, and nobody is alerted: whoever adds it already knows.
+  // Editing uses the same form; what was already in the order stays allowed even if the menu has changed since.
+  async function readOrder(b, old) {
+    // Only the items are needed; anything else can be skipped.
+    const name = str(b.name, 80) || 'No name', phone = str(b.phone, 30), address = str(b.address, 300), date = str(b.date, 10) || old?.preferred_date || shopDate();
+    const paidOn = str(b.paid_on, 10), paidVia = str(b.paid_via, 30);
+    const delivery = b.fulfilment === 'delivery';
+    const status = b.status === undefined ? old?.status ?? 'confirmed' : b.status;
+    const isPrice = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+    const fee = delivery ? b.fee ?? null : null;
+
+    const errors = {};
+    if (phone && phone !== old?.phone && !/^[+\d][\d\s-]{6,}$/.test(phone)) errors.phone = 'That phone number looks incomplete.';
+    if (paidOn && paidOn !== old?.paid_on && (!isDate(paidOn) || paidOn > shopDate())) errors.paid_on = "Choose today or a past date.";
+    if (!isPrice(b.total ?? null)) errors.total = 'The total must be a number.';
+    if (!isPrice(fee)) errors.fee = 'The delivery price must be a number.';
+    if (!isDate(date)) errors.date = 'Choose a date.';
+    else if (date !== old?.preferred_date && (date < shopDate(-366) || date > shopDate(366))) errors.date = 'Choose a date within a year of today.';
+    if (!ORDER_STATUSES.includes(status)) errors.status = 'Unknown status.';
+
+    const lines = [];
+    for (const it of Array.isArray(b.items) ? b.items.slice(0, 50) : []) {
+      const p = it?.id ? await db.get('SELECT * FROM products WHERE id = ?', [String(it.id)]) : null;
+      const was = it?.id ? old?.items.find((l) => l.id === it.id && (l.size || '') === (it.size || '')) : null;
+      if (it?.id && !p && !was) { errors.items = 'One of the items is no longer on the menu.'; continue; }
+      const line = { ...((p || was) && { id: (was || p).id }), name: (was || p)?.name ?? str(it?.name, 80), price: null, qty: it?.qty ?? 1 };
+      if (!line.name) { errors.items = 'Write what the item is.'; continue; }
+      if (!(Number.isInteger(line.qty) && line.qty >= 1 && line.qty <= 999)) { errors.items = `Check how many of ${line.name}.`; continue; }
+      const options = p ? JSON.parse(p.options || '[]') : [];
+      const size = options.find((o) => o.label === it.size) || (was?.size && { label: was.size, price: was.price });
+      if (options.length && !size && !was) { errors.items = `Choose a size for ${line.name}.`; continue; }
+      if (size) line.size = size.label;
+      line.price = it.price !== undefined ? it.price : size ? size.price : p?.price ?? null;
+      if (!isPrice(line.price)) { errors.items = `Check the price of ${line.name}.`; continue; }
+      const message = p?.allows_message || was?.message ? str(it.message, MESSAGE_MAX) : '';
+      if (message) line.message = message;
+      lines.push(line);
+    }
+    if (!lines.length && !errors.items) errors.items = 'Add at least one item.';
+    const sum = lines.every((l) => l.price != null) ? lines.reduce((s, l) => s + l.price * l.qty, 0) + (fee || 0) : null;
+    return { errors, order: {
+      customer_name: name, phone, fulfilment: delivery ? 'delivery' : 'pickup', address: delivery ? address : '', preferred_date: date, notes: str(b.notes, 600),
+      items: JSON.stringify(lines), total: b.total ?? sum, delivery_fee: fee, delivery_area: delivery ? str(b.area, 40) : '', status, admin_note: str(b.admin_note, 1000), paid_on: paidOn, paid_via: paidVia,
+    } };
+  }
+  const invalid = (res, errors) => res.status(422).json({ error: 'Please check the highlighted details.', fields: errors });
+  /** What changed between two versions of an order, for its history. */
+  const changes = (o, n) => {
+    const differs = (...keys) => keys.some((k) => o[k] !== n[k]);
+    return [
+      differs('status') && (n.status === 'new' ? 'Moved back to New' : n.status === 'ready' ? 'Marked ready' : n.status === 'completed' ? 'Marked sold' : n.status[0].toUpperCase() + n.status.slice(1)),
+      differs('items') && 'Items changed',
+      differs('total') && (n.total === null ? 'Total removed' : `Total set to ${n.total.toLocaleString('en-IN')}`),
+      differs('paid_on', 'paid_via') && (n.paid_on || n.paid_via ? 'Payment updated' : 'Payment removed'),
+      differs('preferred_date') && `Date changed to ${n.preferred_date}`,
+      differs('customer_name', 'phone') && 'Customer details changed',
+      differs('fulfilment', 'address', 'delivery_fee', 'delivery_area') && 'Pickup or delivery changed',
+      differs('notes') && 'Customer note changed',
+      differs('admin_note') && 'Note changed',
+    ].filter(Boolean);
+  };
+  const saveOrder = (o, n, who) => {
+    const cols = Object.keys(n);
+    return db.batch([
+      [`UPDATE orders SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`, [...Object.values(n), o.id]],
+      ...changes(o, { ...o, ...n }).map((what) => ['INSERT INTO order_events (order_id, who, what) VALUES (?,?,?)', [o.id, who, what]]),
+    ]);
+  };
+  admin.post('/orders', async (req, res) => {
+    const { errors, order } = await readOrder(req.body ?? {});
+    if (Object.keys(errors).length) return invalid(res, errors);
+    const row = { code: await newCode(), ...order };
+    const cols = Object.keys(row);
+    await db.batch([
+      [`INSERT INTO orders (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, Object.values(row)],
+      ['INSERT INTO order_events (order_id, who, what) SELECT id, ?, ? FROM orders WHERE code = ?', [req.user.name, 'Added', row.code]],
+    ]);
+    res.status(201).json(rowToOrder(await db.get(`${ORDERS} WHERE code = ?`, [row.code])));
+  });
+  admin.put('/orders/:id', async (req, res) => {
+    const o = await db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+    if (!o) return res.status(404).json({ error: 'Order not found.' });
+    const { errors, order } = await readOrder(req.body ?? {}, rowToOrder(o));
+    if (Object.keys(errors).length) return invalid(res, errors);
+    await saveOrder(o, order, req.user.name);
+    res.json(rowToOrder(await db.get(`${ORDERS} WHERE id = ?`, [o.id])));
   });
   admin.patch('/orders/:id', async (req, res) => {
     const o = await db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
@@ -311,16 +412,22 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
       total = req.body.total === null || req.body.total === '' ? null : Number(req.body.total);
       if (total !== null && !(Number.isFinite(total) && total >= 0)) return res.status(422).json({ error: 'Total must be a number.' });
     }
-    const did = [
-      status !== o.status && (status === 'new' ? 'Moved back to New' : status === 'ready' ? 'Marked ready' : status[0].toUpperCase() + status.slice(1)),
-      total !== o.total && (total === null ? 'Total removed' : `Total set to ${total.toLocaleString('en-IN')}`),
-      note !== o.admin_note && 'Note changed',
-    ].filter(Boolean);
-    await db.batch([
-      ["UPDATE orders SET status = ?, admin_note = ?, total = ?, updated_at = datetime('now') WHERE id = ?", [status, note, total, o.id]],
-      ...did.map((what) => ['INSERT INTO order_events (order_id, who, what) VALUES (?,?,?)', [o.id, req.user.name, what]]),
-    ]);
+    const paidOn = req.body?.paid_on !== undefined ? str(req.body.paid_on, 10) : o.paid_on;
+    const paidVia = req.body?.paid_via !== undefined ? str(req.body.paid_via, 30) : o.paid_via;
+    if (paidOn && paidOn !== o.paid_on && (!isDate(paidOn) || paidOn > shopDate())) return res.status(422).json({ error: "The payment date can't be in the future." });
+    await saveOrder(o, { status, admin_note: note, total, paid_on: paidOn, paid_via: paidVia }, req.user.name);
     res.json(rowToOrder(await db.get(`${ORDERS} WHERE id = ?`, [o.id])));
+  });
+  // Products typed into earlier orders that aren't on the menu, newest first, with their last price.
+  admin.get('/typed-items', async (req, res) => {
+    const seen = new Map();
+    for (const { items } of await db.all('SELECT items FROM orders ORDER BY id DESC LIMIT 1000')) {
+      for (const l of JSON.parse(items)) {
+        const key = l.name.toLowerCase();
+        if (!l.id && !seen.has(key) && seen.size < 100) seen.set(key, { name: l.name, price: l.price ?? null });
+      }
+    }
+    res.json([...seen.values()]);
   });
   admin.get('/orders/:id/history', async (req, res) => {
     res.json(await db.all('SELECT who, what, at FROM order_events WHERE order_id = ? ORDER BY id DESC LIMIT 50', [req.params.id]));
@@ -348,7 +455,7 @@ export async function createApp({ dataDir, databaseUrl, databaseToken, distDir, 
   /* backups (owner only) */
   const download = (res, type, name) => res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
   admin.get('/backup/orders', async (req, res) => {
-    const csv = await ordersCsv(db);
+    const csv = await ordersCsv(db, shopDate());
     download(res, 'text/csv; charset=utf-8', `orders-${shopDate()}.csv`).send(csv);
   });
   admin.get('/backup/full', async (req, res) => {

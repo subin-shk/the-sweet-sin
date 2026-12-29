@@ -102,7 +102,7 @@ function Dashboard({ user, onSignOut, brand, onBrand }) {
       </header>
       <main className="adm-main">
         {tab === 'orders' && <GetAppLink className="on-phone" />}
-        {tab === 'orders' && <Orders call={guard(api)} onNewCount={setNewCount} />}
+        {tab === 'orders' && <Orders call={guard(api)} onNewCount={setNewCount} isOwner={user.role === 'owner'} />}
         {tab === 'menu' && <Products call={guard(api)} />}
         {tab === 'settings' && <Settings call={guard(api)} onBrand={onBrand} unsaved={unsaved} />}
       </main>

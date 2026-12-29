@@ -140,6 +140,14 @@ export async function openDb({ dataDir, url, authToken } = {}) {
     ]);
   }
 
+  // When and how an order was paid for. '' = not recorded.
+  if (!(await db.all('PRAGMA table_info(orders)')).some((c) => c.name === 'paid_on')) {
+    await db.batch([
+      ["ALTER TABLE orders ADD COLUMN paid_on TEXT NOT NULL DEFAULT ''"],
+      ["ALTER TABLE orders ADD COLUMN paid_via TEXT NOT NULL DEFAULT ''"],
+    ]);
+  }
+
   // The first staff login was one shared password in settings; each person has their own now.
   const shared = (await db.get("SELECT value FROM settings WHERE key = 'staff_login'"))?.value;
   if (shared) {

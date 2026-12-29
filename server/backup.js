@@ -16,7 +16,7 @@ const PRIVATE = ['vapid_public', 'vapid_private', 'session_epoch', 'staff_login'
 const KEEP = ['currency_npr_default', 'starter_cakes_added', 'last_morning', 'last_backup'];
 const TABLES = {
   products: ['id', 'name', 'description', 'section', 'price', 'image', 'image_alt', 'tag', 'available', 'visible', 'sort', 'options', 'allows_message', 'created_at', 'updated_at'],
-  orders: ['id', 'code', 'customer_name', 'phone', 'email', 'fulfilment', 'address', 'preferred_date', 'notes', 'items', 'total', 'status', 'admin_note', 'delivery_fee', 'delivery_area', 'created_at', 'updated_at'],
+  orders: ['id', 'code', 'customer_name', 'phone', 'email', 'fulfilment', 'address', 'preferred_date', 'notes', 'items', 'total', 'status', 'admin_note', 'delivery_fee', 'delivery_area', 'paid_on', 'paid_via', 'created_at', 'updated_at'],
   order_events: ['id', 'order_id', 'who', 'what', 'at'],
 };
 
@@ -49,7 +49,7 @@ function checkBackup(file) {
   const ok = Object.keys(TABLES).every((t) => Array.isArray(file[t]) && file[t].every((r) => r && Object.values(r).every((v) => v === null || ['string', 'number'].includes(typeof v))))
     && Array.isArray(file.images) && file.settings && typeof file.settings === 'object'
     && file.products.every((p) => p.id && p.name && isList(p.options ?? '[]') && (!p.image || /^(https:\/\/|\/uploads\/|\/images\/)/.test(p.image)))
-    && file.orders.every((o) => o.code && o.customer_name && o.phone && isList(o.items) && DATE.test(o.preferred_date) && ORDER_STATUSES.includes(o.status))
+    && file.orders.every((o) => o.code && o.customer_name && typeof o.phone === 'string' && isList(o.items) && DATE.test(o.preferred_date) && ORDER_STATUSES.includes(o.status))
     && Object.values(file.settings).every((v) => typeof v === 'string')
     && LISTS.every((k) => file.settings[k] === undefined || isList(file.settings[k]))
     && (!file.settings.shop_color || isColor(file.settings.shop_color));
@@ -103,9 +103,10 @@ const cell = (v) => {
   if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-export async function ordersCsv(db) {
-  const head = ['Order', 'Placed (UTC)', 'For date', 'Status', 'Customer', 'Phone', 'Email', 'Pickup or delivery', 'Area', 'Address', 'Items', 'Delivery price', 'Total', 'Customer note', 'Private note'];
-  const lines = (await db.all('SELECT * FROM orders ORDER BY id')).map((o) => [o.code, o.created_at, o.preferred_date, o.status, o.customer_name, o.phone, o.email, o.fulfilment, o.delivery_area, o.address,
-    JSON.parse(o.items).map((l) => `${l.qty} x ${l.name}${l.size ? ` (${l.size})` : ''}${l.message ? ` "${l.message}"` : ''}`).join('; '), o.delivery_fee, o.total, o.notes, o.admin_note]);
+const STATUS_NAMES = { new: 'New', confirmed: 'Confirmed', ready: 'Ready', completed: 'Sold', cancelled: 'Cancelled' };
+export async function ordersCsv(db, today) {
+  const head = ['Order', 'Placed (UTC)', 'For date', 'Status', 'Overdue', 'Customer', 'Phone', 'Email', 'Pickup or delivery', 'Area', 'Address', 'Items', 'Delivery price', 'Total', 'Payment received on', 'Paid by', 'Customer note', 'Private note'];
+  const lines = (await db.all('SELECT * FROM orders ORDER BY id')).map((o) => [o.code, o.created_at, o.preferred_date, STATUS_NAMES[o.status], o.preferred_date < today && ['new', 'confirmed', 'ready'].includes(o.status) ? 'Yes' : '', o.customer_name, o.phone, o.email, o.fulfilment, o.delivery_area, o.address,
+    JSON.parse(o.items).map((l) => `${l.qty} x ${l.name}${l.size ? ` (${l.size})` : ''}${l.message ? ` "${l.message}"` : ''}`).join('; '), o.delivery_fee, o.total, o.paid_on, o.paid_via, o.notes, o.admin_note]);
   return '\ufeff' + [head, ...lines].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'; // the first mark tells Excel it's UTF-8
 }
