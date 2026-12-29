@@ -2,7 +2,7 @@
 # web service below and asks for each "sync: false" value. See README → "Go live".
 services:
   - type: web
-    name: the-sweet-sin
+    name: dulce-patisserie       # also the address: <name>.onrender.com, fixed once created
     runtime: node
     plan: free
     region: singapore            # closest Render region to Nepal
@@ -22,7 +22,7 @@ services:
         sync: false
       - key: DATABASE_AUTH_TOKEN # from Turso
         sync: false
-      - key: SITE_URL            # e.g. https://the-sweet-sin.onrender.com
+      - key: SITE_URL            # e.g. https://dulce-patisserie.onrender.com
         sync: false
       - key: BREVO_API_KEY       # for order alert emails (optional)
         sync: false
